@@ -1,0 +1,40 @@
+name: Training stage
+on:
+  workflow_call:
+    inputs:
+      stage: { type: number, required: true }
+      lr: { type: string, required: true }
+      scenes: { type: string, required: true }
+      minutes: { type: string, required: true }
+permissions: { contents: read }
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    defaults: { run: { working-directory: training } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: pip install -q -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/cache@v4
+        id: raw
+        with: { path: /tmp/raw, key: "raw-${{ hashFiles('training/sources.json', 'training/fetch_*.mjs') }}" }
+      - if: steps.raw.outputs.cache-hit != 'true'
+        run: node fetch_sources.mjs /tmp/raw && node fetch_backgrounds.mjs /tmp/raw
+      - run: rm -f /tmp/raw/assets.pkl && node fetch_real.mjs /tmp/real
+      - name: Generate scenes
+        run: python generate.py /tmp/raw /tmp/val 400 999 4 && python generate.py /tmp/raw /tmp/train ${{ inputs.scenes }} ${{ inputs.stage }} 4
+      - if: inputs.stage > 1
+        uses: actions/download-artifact@v4
+        with: { name: "model-stage${{ inputs.stage - 1 }}", path: /tmp/prev }
+      - name: Train
+        run: python -u train.py /tmp/train /tmp/run --minutes ${{ inputs.minutes }} --batch 12 --loaders 2 --seed ${{ inputs.stage }} --lr ${{ inputs.lr }} --val /tmp/val ${{ inputs.stage > 1 && '--init /tmp/prev/ema.pt' || '' }}
+      - name: Export and measure
+        run: |
+          python export.py /tmp/run/ema.pt /tmp/run/cashnet-usd.onnx
+          python eval_real.py /tmp/run/cashnet-usd.onnx /tmp/real | tee /tmp/run/real.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: "model-stage${{ inputs.stage }}", path: /tmp/run, retention-days: 30 }

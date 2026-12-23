@@ -1,0 +1,17 @@
+{
+ "bills": {
+  "1":  {"front": ["Obverse of the series 2021 $1 Federal Reserve Note.jpg"], "back": ["Reverse of the series 2021 $1 Federal Reserve Note.jpg"]},
+  "5":  {"front": ["Obverse of the series 2021 $5 Federal Reserve Note.jpg","US $5 series 2003A obverse.jpg"], "back": ["Reverse of the series 2021 $5 Federal Reserve Note.jpg","US $5 series 2003 reverse.jpg"]},
+  "10": {"front": ["Obverse of the series 2021 $10 Federal Reserve Note.jpg","US $10 Series 2003 obverse.jpg"], "back": ["Reverse of the series 2021 $10 Federal Reserve Note.jpg","US $10 Series 2003 reverse.jpg"]},
+  "20": {"front": ["Obverse of the series 2017A $20 Federal Reserve Note.jpg","US $20 Series 1996 Obverse.jpg","US-Series-1995-$20-Obverse.jpg"], "back": ["Reverse of the series 2017A $20 Federal Reserve Note.jpg","US $20 Series 1996 Reverse.jpg","20dollarreverse.jpg"]},
+  "50": {"front": ["Obverse of the $50 Federal Reserve Note.jpg","US $50 Series 1996 Obverse.jpg"], "back": ["Reverse of the $50 Federal Reserve Note.jpg","US $50 Series 1996 Reverse.jpg"]},
+  "100":{"front": ["Obverse of the $100 Federal Reserve Note.jpg","Usdollar100front.jpg","US $100 1990 Federal Reserve Note Obverse.jpg"], "back": ["Reverse of the $100 Federal Reserve Note.jpg","US $100 series 2006 reverse.jpg","US $100 1990 Federal Reserve Note Reverse.jpg"]}
+ },
+ "coins": {
+  "penny": ["US One Cent Obv.png","United States penny, obverse, 2002.png","2005 Penny Rev Unc D.png","1990-issue US Penny obverse 2.jpg","20050228 200242 1 revers lincoln.999x989.jpg","Wheatback2014.png","1984 US 1 cent obverse.jpg","1984 US 1 cent reverse.jpg","United States penny, reverse.jpg","Penny Back.jpg","Formative Years in Indiana Reverse.jpg"],
+  "nickel": ["US Nickel Obverse.jpeg","US Nickel Reverse.jpg","US Nickel 2013 Rev.png","Jefferson-Nickel-Unc-Obv.jpg","1945-P-Jefferson-War-Nickel-Reverse.JPG","2004-westward-journey-nickel-series-louisiana-purchase-uncirculated-reverse-768x768.jpg","2005-westward-journey-nickel-series-ocean-in-view-o-the-joy-uncirculated-reverse-768x768.jpg","2005-westward-journey-nickel-series-american-bison-uncirculated-reverse-768x768 - Copy.jpg","2004-westward-journey-nickel-series-keelboat-uncirculated-reverse-768x768 - Copy.jpg"],
+  "dime": ["Dime Obverse 13.png","Dime Reverse 13.png","1996-S dime obverse.jpg","1996-S dime reverse.jpg","2005-Dime-Obv-Unc-P.png","2005-Dime-unc-GS (reverse).png","United States dime, reverse.jpg","2015-W proof Roosevelt dime.jpg","2015-W proof Roosevelt dime reverse.jpg"],
+  "quarter": ["United States quarter, obverse, 2004.jpg","2006 Quarter Proof.png","2022 Washington quarter obverse.jpeg","America the Beautiful quarter obverse (Philadeplhia).jpg","United States Quarter Reverse 2021.jpg","1976 Bicentennial Quarter Rev.png","Washington Quarter Silver 1944S Reverse.png","2021 ATB quarter AL.jpg"]
+ },
+ "quarter_articles": ["50 State quarters","America the Beautiful quarters","American Women quarters"]
+}
