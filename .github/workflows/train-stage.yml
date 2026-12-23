@@ -3,6 +3,7 @@ on:
   workflow_call:
     inputs:
       stage: { type: number, required: true }
+      from: { type: string, default: "" }
       lr: { type: string, required: true }
       scenes: { type: string, required: true }
       minutes: { type: string, required: true }
@@ -27,11 +28,11 @@ jobs:
       - run: rm -f /tmp/raw/assets.pkl && node fetch_real.mjs /tmp/real
       - name: Generate scenes
         run: python generate.py /tmp/raw /tmp/val 400 999 4 && python generate.py /tmp/raw /tmp/train ${{ inputs.scenes }} ${{ inputs.stage }} 4
-      - if: inputs.stage > 1
+      - if: inputs.from != ''
         uses: actions/download-artifact@v4
-        with: { name: "model-stage${{ inputs.stage - 1 }}", path: /tmp/prev }
+        with: { name: "${{ inputs.from }}", path: /tmp/prev }
       - name: Train
-        run: python -u train.py /tmp/train /tmp/run --minutes ${{ inputs.minutes }} --batch 12 --loaders 2 --seed ${{ inputs.stage }} --lr ${{ inputs.lr }} --val /tmp/val ${{ inputs.stage > 1 && '--init /tmp/prev/ema.pt' || '' }}
+        run: python -u train.py /tmp/train /tmp/run --minutes ${{ inputs.minutes }} --batch 12 --loaders 2 --seed ${{ inputs.stage }} --lr ${{ inputs.lr }} --val /tmp/val ${{ inputs.from != '' && '--init /tmp/prev/ema.pt' || '' }}
       - name: Export and measure
         run: |
           python export.py /tmp/run/ema.pt /tmp/run/cashnet-usd.onnx

@@ -10,5 +10,5 @@ permissions: { contents: read }
 concurrency: { group: train }
 jobs:
   stage1: { uses: ./.github/workflows/train-stage.yml, with: { stage: 1, lr: "0.0016", scenes: "${{ inputs.scenes }}", minutes: "${{ inputs.minutes }}" } }
-  stage2: { needs: stage1, uses: ./.github/workflows/train-stage.yml, with: { stage: 2, lr: "0.0009", scenes: "${{ inputs.scenes }}", minutes: "${{ inputs.minutes }}" } }
-  stage3: { needs: stage2, uses: ./.github/workflows/train-stage.yml, with: { stage: 3, lr: "0.0005", scenes: "${{ inputs.scenes }}", minutes: "${{ inputs.minutes }}" } }
+  stage2: { needs: stage1, uses: ./.github/workflows/train-stage.yml, with: { stage: 2, from: model-stage1, lr: "0.0009", scenes: "${{ inputs.scenes }}", minutes: "${{ inputs.minutes }}" } }
+  stage3: { needs: stage2, uses: ./.github/workflows/train-stage.yml, with: { stage: 3, from: model-stage2, lr: "0.0005", scenes: "${{ inputs.scenes }}", minutes: "${{ inputs.minutes }}" } }
