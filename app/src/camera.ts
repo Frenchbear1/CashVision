@@ -23,8 +23,9 @@ export async function startCamera(video: HTMLVideoElement) {
     const track = stream.getVideoTracks()[0];
     torchAvailable.value = !!(track.getCapabilities?.() as any)?.torch; torch.value = false;
     track.onended = () => stopCamera(video);
-    cameras.value = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput").map((d, i) => ({ id: d.deviceId, label: d.label || `Camera ${i + 1}` }));
     camera.value = "on";
+    // the list only feeds Settings, so the picture never waits for it
+    void navigator.mediaDevices.enumerateDevices().then(l => { cameras.value = l.filter(d => d.kind === "videoinput").map((d, i) => ({ id: d.deviceId, label: d.label || `Camera ${i + 1}` })); }).catch(() => {});
   } catch (e) {
     const n = (e as Error).name;
     stopCamera(video);

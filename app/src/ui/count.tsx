@@ -3,7 +3,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { camera, setTorch, startCamera, stopCamera, torch, torchAvailable } from "../camera";
 import { unlockSound } from "../feedback";
 import { addByHand, begin, busy, capture, correct, discard, finish, frozen, hint, inView, latency, pause, remove, save, stage, tally, tick, tracker, unsure } from "../session";
-import { settings, tab } from "../state";
+import { settings } from "../state";
 import { detector, modelError, modelState, preview } from "../vision/detector";
 import { BILL_COUNT, DENOMS, isBill, money } from "../vision/money";
 import type { Track } from "../vision/tracker";
@@ -34,7 +34,7 @@ export function Count() {
     const vis = async () => { if (!document.hidden && stage.value === "scanning") lock = await navigator.wakeLock?.request("screen").catch(() => null) ?? null; };
     document.addEventListener("visibilitychange", vis);
     const un = stage.subscribe(s => { if (s === "scanning") void vis(); else { void lock?.release(); lock = null; } });
-    return () => { stop(); un(); document.removeEventListener("visibilitychange", vis); stopCamera(video.current); if (stage.value === "scanning") pause(); };
+    return () => { stop(); un(); document.removeEventListener("visibilitychange", vis); stopCamera(video.current); if (stage.value === "scanning") tracker.tracks.length ? pause() : discard(); };
   }, []);
 
   const st = stage.value, t = tally.value, tap = settings.value.mode === "tap";
@@ -62,7 +62,6 @@ export function Count() {
       <header class="top">
         <h1 class="brand">CashVision</h1>
         <p class={`status ${st === "scanning" && !tap ? "live" : ""}`} role="status">{status}</p>
-        <button class="icon" aria-label="Settings" onClick={() => (tab.value = "settings")}><Icon n="settings" /></button>
       </header>
 
       <section class="view" aria-label="Camera">
@@ -88,9 +87,8 @@ export function Count() {
           {st === "idle" && <>
             <button class="side" onClick={() => file.current!.click()}><Icon n="photo" />Photo</button>
             <button class="main" disabled={camera.value === "starting"} onClick={start}>{tap ? "Open camera" : "Start counting"}</button>
-            <span class="side" />
           </>}
-          {st === "scanning" && tap && <><button class="side" onClick={() => { discard(); stopCamera(video.current); }}><Icon n="close" />Cancel</button><button class="main" disabled={busy.value || modelState.value !== "ready"} onClick={shoot}>Scan</button><span class="side" /></>}
+          {st === "scanning" && tap && <><button class="side" onClick={() => { discard(); stopCamera(video.current); }}><Icon n="close" />Cancel</button><button class="main" disabled={busy.value || modelState.value !== "ready"} onClick={shoot}>Scan</button></>}
           {(st === "paused" || (st === "scanning" && !tap)) && <>
             <button class="side" onClick={() => { discard(); if (camera.value === "on") begin(video.current!); }}><Icon n="undo" />Restart</button>
             <button class="main quiet" onClick={() => (st === "paused" ? start() : pause())}>{st === "paused" ? "Resume" : "Pause"}</button>
@@ -118,6 +116,7 @@ function Welcome() {
     : m === "failed" ? ["The counter could not start", modelError.value.includes("download") ? "Check your connection, then tap Start counting." : "Reload the page, or try a newer phone or browser."]
     : c === "denied" ? ["The camera is blocked", "Allow camera access for this site in your browser settings, then tap Start counting."]
     : c === "missing" ? ["No camera found", "You can still count from a photo."]
+    : stage.value === "paused" && c !== "failed" ? ["Paused", "Your count is kept. Tap Resume to carry on."]
     : c === "failed" ? ["The camera did not start", "Close other apps that use it, then try again."]
     : ["Fan it, spread it, pour it out", settings.value.mode === "tap" ? "Get everything in the picture, then scan once." : "Bills in your hand or coins on the floor. Keep moving until every one has a green outline."];
   return (
