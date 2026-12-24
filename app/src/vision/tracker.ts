@@ -52,6 +52,8 @@ export class Tracker {
   opts: TrackerOptions;
   private next = 1;
   private last = -1;
+  /** When the camera was last seen sweeping. A pan can go unmeasured for a few frames at a time. */
+  private panned = -LONG;
   private frame: Frame = { w: 480, h: 640 };
   constructor(opts: Partial<TrackerOptions> = {}) { this.opts = { policy: "together", confidence: 0.75, hits: 4, ...opts }; }
 
@@ -63,7 +65,7 @@ export class Tracker {
     if (t.phase === "hidden" || now - t.returnedAt < 1800) return "tracked";
     return "confirmed";
   }
-  reset() { this.tracks = []; this.next = 1; this.last = -1; this.motion = null; }
+  reset() { this.tracks = []; this.next = 1; this.last = -1; this.motion = null; this.panned = -LONG; }
 
   update(dets: Detection[], now: number, frame: Frame): void {
     this.frame = frame;
@@ -82,6 +84,7 @@ export class Tracker {
     const m = estimateMotion(pairs);
     const panning = m && m.inliers >= 3 && m.inliers / m.total > 0.7 ? m : null;
     this.motion = panning;
+    if (panning) { const c = { x: frame.w / 2, y: frame.h / 2 }; if (dist(apply(panning, c), c) > 0.004 * Math.max(frame.w, frame.h)) this.panned = now; }
     for (const t of this.tracks) {
       if (seen.has(t)) continue;
       if (panning) { t.quad = applyQuad(panning, t.quad); t.last = applyQuad(panning, t.last); t.anchor = apply(panning, t.anchor); t.vel = { x: 0, y: 0 }; }
@@ -133,7 +136,7 @@ export class Tracker {
     if (t.bill) {
       // an identity we have already read as a $20 may not slide onto the $1 next to it
       const own = best(t.probs), other = c !== own && d.probs[c] > 0.55 && d.probs[own] < 0.25 && t.hits >= this.opts.hits;
-      const e = Math.min(cornerError(p, d.quad).e, cornerError(t.last, d.quad).e), limit = other ? (this.wellRead(t) ? 0 : 0.05) : (0.3 + 0.12 * away) * slack;
+      const e = Math.min(cornerError(p, d.quad).e, cornerError(t.last, d.quad).e), limit = other ? (this.wellRead(t) ? 0 : 0.05) : (0.3 + 0.12 * away) * slack * (this.opts.policy === "passing" && c === own ? 2 : 1);   // bills put away one by one move fast
       if (e >= limit) return LONG;
       return (e / limit) * 0.65 + looks * 0.45;
     }
@@ -192,7 +195,7 @@ export class Tracker {
     if (t.phase === "gone") return;
     const c = t.anchor, m = Math.min(longSide(t.quad), shortSide(t.quad)) * 0.6, { w, h } = this.frame;
     const outside = c.x < m || c.y < m || c.x > w - m || c.y > h - m;
-    if (outside && !t.left) t.left = this.motion ? "panned" : "carried";
+    if (outside && !t.left) t.left = now - this.panned < 700 ? "panned" : "carried";
     if (t.counted || t.removed) t.phase = outside ? "gone" : "hidden";
   }
 
