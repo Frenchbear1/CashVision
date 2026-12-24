@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:site": "tsc --noEmit && vite build --outDir ../live --emptyOutDir"
   },
   "dependencies": {
     "@fontsource-variable/hanken-grotesk": "^5.1.0",

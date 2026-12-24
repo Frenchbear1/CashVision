@@ -4,7 +4,7 @@ import { camera, setTorch, startCamera, stopCamera, torch, torchAvailable } from
 import { unlockSound } from "../feedback";
 import { addByHand, begin, busy, capture, correct, discard, finish, frozen, hint, inView, latency, pause, remove, save, stage, tally, tick, tracker, unsure } from "../session";
 import { settings, tab } from "../state";
-import { detector, modelError, modelState } from "../vision/detector";
+import { detector, modelError, modelState, preview } from "../vision/detector";
 import { BILL_COUNT, DENOMS, isBill, money } from "../vision/money";
 import type { Track } from "../vision/tracker";
 import { Icon } from "./icons";
@@ -52,11 +52,11 @@ export function Count() {
   const store = () => { const c = save(); listing.value = false; say(`Saved ${money(c.cents)}`); stopCamera(video.current); };
   const pick = async (e: Event) => {
     const el = e.target as HTMLInputElement, f = el.files?.[0]; el.value = ""; if (!f) return;
-    if (modelState.value !== "ready") { say("Still getting ready. Try again in a moment."); return; }
+    if (modelState.value !== "ready") { say(preview ? "Counting is not ready yet." : "Still getting ready. Try again in a moment."); return; }
     stopCamera(video.current); await capture(f, true).catch(() => { say("That photo could not be read."); discard(); });
   };
 
-  const status = modelState.value === "failed" ? "Can't start" : modelState.value !== "ready" ? "Getting ready" : busy.value ? "Scanning" : st === "scanning" ? (tap ? "Ready to scan" : "Counting") : st === "paused" ? "Paused" : st === "review" ? "Check the count" : "Ready";
+  const status = preview ? "Preview" : modelState.value === "failed" ? "Can't start" : modelState.value !== "ready" ? "Getting ready" : busy.value ? "Scanning" : st === "scanning" ? (tap ? "Ready to scan" : "Counting") : st === "paused" ? "Paused" : st === "review" ? "Check the count" : "Ready";
   return (
     <main class="count">
       <header class="top">
@@ -71,7 +71,8 @@ export function Count() {
         <canvas ref={canvas} />
         {camera.value !== "on" && !frozen.value && <Welcome />}
         {camera.value === "on" && torchAvailable.value && <button class={`icon float torch ${torch.value ? "on" : ""}`} aria-pressed={torch.value} aria-label="Light" onClick={() => setTorch(!torch.value)}><Icon n="torch" /></button>}
-        {hint.value && st === "scanning" && <p class="hint">{hint.value}</p>}
+        {hint.value && !preview && st === "scanning" && <p class="hint">{hint.value}</p>}
+        {preview && st === "scanning" && <p class="hint">Preview: counting is not ready yet</p>}
         {busy.value && <p class="hint">Looking closely</p>}
         {st === "scanning" && !tap && latency.value > 450 && !hint.value && <p class="hint">Move slowly, this phone needs a moment</p>}
       </section>
@@ -113,7 +114,8 @@ export function Count() {
 
 function Welcome() {
   const c = camera.value, m = modelState.value;
-  const text = m === "failed" ? ["The counter could not start", modelError.value.includes("download") ? "Check your connection, then tap Start counting." : "Reload the page, or try a newer phone or browser."]
+  const text = preview && (c === "off" || c === "starting") ? ["Counting is not ready yet", "The money recognizer is still being trained. You can open the camera and look around, but it will not count anything."]
+    : m === "failed" ? ["The counter could not start", modelError.value.includes("download") ? "Check your connection, then tap Start counting." : "Reload the page, or try a newer phone or browser."]
     : c === "denied" ? ["The camera is blocked", "Allow camera access for this site in your browser settings, then tap Start counting."]
     : c === "missing" ? ["No camera found", "You can still count from a photo."]
     : c === "failed" ? ["The camera did not start", "Close other apps that use it, then try again."]

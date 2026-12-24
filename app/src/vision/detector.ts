@@ -3,6 +3,8 @@ import type { Detection } from "./decode";
 import type { FromWorker, ToWorker } from "./detector.worker";
 import { USD } from "./money";
 
+/** Built with VITE_PREVIEW=1 when there is no trained model to ship: the camera and screens work, counting does not. */
+export const preview = !!import.meta.env.VITE_PREVIEW;
 export const modelState = signal<"idle" | "loading" | "ready" | "failed">("idle");
 export const modelError = signal("");
 export const backend = signal("");
@@ -18,7 +20,7 @@ class Detector {
   private waiting = new Map<number, { ok: (r: { dets: Detection[]; ms: number }) => void; no: (e: Error) => void }>();
   private id = 0;
   load() {
-    if (this.worker) return;
+    if (this.worker || preview) return;
     modelState.value = "loading";
     this.worker = new Worker(new URL("./detector.worker.ts", import.meta.url), { type: "module" });
     this.worker.onmessage = ({ data: m }: MessageEvent<FromWorker>) => {
