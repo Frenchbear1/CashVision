@@ -58,6 +58,28 @@ describe("coins on a floor", () => {
   });
 });
 
+describe("one bill, one count", () => {
+  const exact = { miss: 0, jitter: 0.005, confuse: 0 }, bill = (d: number, x: number, vis = 1): Item => ({ d, x, y: 300, a: 0, L: 250, vis });
+  it("counts a bill once when the detector reports it twice in the same place", () => {
+    const t = new Tracker(), r = rng(2);
+    for (let f = 0; f < 40; f++) t.update(see([bill(3, 240, 0.95), bill(3, 252, 0.9)], r, exact), f * 66, FRAME);
+    expect(t.tally()).toMatchObject({ items: 1, cents: 2000 });
+  });
+  it("remembers a counted value while only a misleading sliver shows, and does not count the bill again", () => {
+    const t = new Tracker(), r = rng(2);
+    for (let f = 0; f < 90; f++) {
+      const covered = f >= 25 && f < 60, dets = see([bill(3, 240)], r, exact);
+      t.update(covered ? dets.map(d => ({ ...d, score: 0.3, vis: 0.1, probs: d.probs.map((_, i) => (i === 5 ? 0.5 : i === 3 ? 0.3 : 0.025)) })) : dets, f * 66, FRAME);
+      if (f > 20) expect(t.tally()).toMatchObject({ items: 1, cents: 2000 });
+    }
+  });
+  it("still counts two equal bills that sit close together", () => {
+    const t = new Tracker(), r = rng(2);
+    for (let f = 0; f < 40; f++) t.update(see([bill(3, 200, 0.2), bill(3, 240)], r, exact), f * 66, FRAME);
+    expect(t.tally()).toMatchObject({ items: 2, cents: 4000 });
+  });
+});
+
 describe("trust", () => {
   it("does not count something it cannot read", () => {
     const t = new Tracker(), r = rng(3);

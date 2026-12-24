@@ -74,6 +74,7 @@ export class Tracker {
 
   update(dets: Detection[], now: number, frame: Frame): void {
     this.frame = frame;
+    dets = dets.filter((d, i) => !dets.some((u, j) => (u.score > d.score || (u.score === d.score && j < i)) && sameSpot(d, u)));
     const dt = this.last < 0 ? 0 : Math.min(250, now - this.last);
     if (this.last >= 0) this.pace += (Math.min(1500, now - this.last) - this.pace) * 0.15;
     this.last = now;
@@ -132,6 +133,9 @@ export class Tracker {
   /** Read clearly and often enough that a different denomination must be a different bill. */
   private wellRead(t: Track) { return t.hits >= 10 && t.probs[best(t.probs)] > 0.93; }
 
+  /** Counted and seen long enough that a clearly different reading nearby is its neighbour, not itself. */
+  private locked(t: Track) { return t.counted && t.hits >= 10; }
+
   /** 0 is a perfect match, 1 or more is impossible. */
   private cost(t: Track, p: Quad, d: Detection, now: number, slack: number): number {
     const c = best(d.probs);
@@ -142,7 +146,7 @@ export class Tracker {
     if (t.bill) {
       // an identity we have already read as a $20 may not slide onto the $1 next to it
       const own = best(t.probs), other = c !== own && d.probs[c] > 0.55 && d.probs[own] < 0.25 && t.hits >= this.opts.hits;
-      const e = Math.min(cornerError(p, d.quad).e, cornerError(t.last, d.quad).e), limit = other ? (this.wellRead(t) ? 0 : 0.05) : (0.3 + 0.12 * away) * slack * (this.opts.policy === "passing" && c === own ? 2 : 1);   // bills put away one by one move fast
+      const e = Math.min(cornerError(p, d.quad).e, cornerError(t.last, d.quad).e), limit = other ? (this.wellRead(t) || this.locked(t) ? 0 : 0.05) : (0.3 + 0.12 * away) * slack * (this.opts.policy === "passing" && c === own ? 2 : 1);   // bills put away one by one move fast
       if (e >= limit) return LONG;
       return (e / limit) * 0.65 + looks * 0.45;
     }
@@ -167,7 +171,9 @@ export class Tracker {
     t.score = t.score * 0.6 + d.score * 0.4; t.vis = d.vis;
     // neighbouring frames are not independent looks, so old evidence fades and no single frame decides
     const w = 0.35 + 0.65 * Math.min(1, d.vis * 2);
-    t.evidence = t.evidence.map((e, i) => e * 0.88 + Math.log(d.probs[i] + 0.02) * w);
+    // a counted bill keeps its value while all that shows is a faint sliver that reads differently
+    const faint = this.locked(t) && t.bill && best(d.probs) !== best(t.probs) && (d.score < 0.5 || d.vis < 0.2);
+    if (!faint) t.evidence = t.evidence.map((e, i) => e * 0.88 + Math.log(d.probs[i] + 0.02) * w);
     t.probs = soft(t.evidence.map(e => e * this.opts.gain));
     t.hits++; t.seen = now; t.left = null;
   }
@@ -190,11 +196,16 @@ export class Tracker {
   private settle(t: Track, now: number) {
     if (t.counted || t.removed) { t.phase = "counted"; return; }
     const sure = this.confidenceOf(t) >= this.opts.confidence && t.score >= 0.55;
-    if (t.hits >= this.opts.hits && sure) {
+    if (t.hits >= this.opts.hits && sure && !this.doubtfulTwin(t, now)) {
       const old = this.previousIdentity(t, now);
       if (old) this.merge(old, t, now);
       else { t.counted = true; t.countedAt = now; t.phase = "counted"; }
     } else t.phase = t.hits >= this.opts.hits + 3 ? "unsure" : "new";
+  }
+  /** Almost exactly on a counted bill of the same value, and faint: more likely an echo of it than a second bill. */
+  private doubtfulTwin(t: Track, now: number) {
+    return t.bill && t.score < 0.65 && this.tracks.some(o => o !== t && o.counted && !o.removed && o.bill && now - o.seen <= this.hideAfter
+      && this.denomOf(o) === this.denomOf(t) && cornerError(o.quad, t.quad).e < 0.08);
   }
   private lose(t: Track, now: number) {
     if (now - t.seen <= this.hideAfter) return;
@@ -217,7 +228,8 @@ export class Tracker {
       && t.born - o.seen < 400 && cornerError(o.last, t.first).e < 0.06) return o;
     for (const o of this.tracks) {
       if (o === t || !(o.counted || o.removed) || o.bill !== t.bill || this.denomOf(o) !== d) continue;
-      if (now - o.seen <= this.hideAfter) continue;
+      // an identity kept alive only by faint leftovers has lost its bill, and this may be it
+      if (now - o.seen <= this.hideAfter && !(t.bill && o.score < 0.35 && t.score > 0.6)) continue;
       const near = Math.min(dist(center(o.quad), center(t.quad)), dist(center(o.last), center(t.quad))) / longSide(t.quad);
       if (this.opts.policy === "passing") {
         if (now - o.seen > 1200 || near > 0.5) continue;      // a flicker, not a comeback
@@ -282,5 +294,9 @@ export class Tracker {
   }
   /** Removed items stay tracked, so the camera cannot quietly add them back. */
   setRemoved(id: number, removed: boolean) { const t = this.tracks.find(t => t.id === id); if (t) t.removed = removed; }
+}
+/** Two readings of one bill: two bills cannot both be mostly visible in the same place. */
+function sameSpot(a: Detection, b: Detection) {
+  return isBill(best(a.probs)) && isBill(best(b.probs)) && a.vis + b.vis > 1.25 && cornerError(a.quad, b.quad).e < 0.12;
 }
 function soft(l: number[]) { const m = Math.max(...l), e = l.map(v => Math.exp(v - m)), s = e.reduce((a, b) => a + b, 0); return e.map(v => v / s); }
