@@ -187,6 +187,46 @@ def bend(tex, rng, amt):
     return np.clip(t, 0, 255), a, c
 
 
+def wear(t, a, c, back, rng):
+    """Rough handling: wrinkles that move the paper, tears, pen marks, folded corners, folded in half.
+    t, a, c: texture, alpha and corners from bend(). Corners stay where the flat bill's corners would be,
+    except for a bill folded in half, whose outline really is the half."""
+    H, W = a.shape; yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    if rng.random() < .1:                                                     # pen or marker
+        for _ in range(rng.integers(1, 4)):
+            q = np.cumsum(np.vstack([[rng.uniform(.1, .9) * W, rng.uniform(.3, .7) * H], rng.normal(0, 16, (int(rng.integers(4, 14)), 2))]), 0)
+            u = np.clip(t, 0, 255).astype(np.uint8); cv2.polylines(u, [np.int32(q)], False, [(120, 40, 20), (30, 30, 30), (40, 40, 190)][rng.integers(3)], int(rng.integers(1, 5)), cv2.LINE_AA); t = u.astype(np.float32)
+    if rng.random() < .5:                                                     # creased sheet: sharp ridges between flat facets
+        k = int(rng.integers(4, 13)); h = -np.abs(smooth(rng, H, W, k)) - .5 * np.abs(smooth(rng, H, W, k * 2)); amt = .15 + .85 * rng.random() ** 2      # mostly mild, now and then badly crumpled
+        gy, gx = np.gradient(cv2.GaussianBlur(h, (0, 0), 1.6)); th = rng.uniform(0, 6.28)
+        t = t * (1 + .3 * np.tanh((gx * np.cos(th) + gy * np.sin(th)) * W / k * .3 * amt))[..., None]
+        dx, dy = smooth(rng, H, W, k) * 5 * amt, smooth(rng, H, W, k) * 5 * amt
+        t = cv2.remap(t, xx + dx, yy + dy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE); a = cv2.remap(a, xx + dx, yy + dy, cv2.INTER_LINEAR)
+    for _ in range(int(rng.integers(1, 3)) if rng.random() < .1 else 0):      # tear or nick from a long edge
+        x, top, d, w = rng.uniform(.05, .95) * W, rng.random() < .5, rng.uniform(.05, .35) * BH, rng.uniform(2, 14)
+        e = float(c[0, 1] if top else c[3, 1]); sg = 1 if top else -1
+        q = np.array([[x - w, e - sg * 70], [x - w, e], [x + rng.uniform(-9, 9), e + sg * d], [x + w, e], [x + w, e - sg * 70]])
+        m = np.zeros((H, W), np.uint8); cv2.fillPoly(m, [np.int32(q)], 255, cv2.LINE_AA); a = a * (1 - m / np.float32(255))
+    if rng.random() < .06:                                                    # folded in half
+        x = W * rng.uniform(.42, .58); keep = xx < x; right = rng.random() < .5
+        a = a * (~keep if right else keep); g = np.exp(-np.abs(xx - x) / 9)[..., None]; t = t * (1 - g * rng.uniform(0, .4)); c = c.copy(); i, j = ([0, 3], [1, 2]) if right else ([1, 2], [0, 3])
+        c[i] = c[i] + (c[j] - c[i]) * abs((x - c[i[0], 0]) / W)
+        return np.clip(t, 0, 255), a, c
+    for i in range(4):                                                        # folded corners
+        if rng.random() > .09: continue
+        u, v = c[(i + 1) % 4] - c[i], c[(i + 3) % 4] - c[i]; big = rng.uniform(.08, .45) * BH
+        P, Q = c[i] + u / np.linalg.norm(u) * big * rng.uniform(.6, 1.5), c[i] + v / np.linalg.norm(v) * min(big, BH * .6) * rng.uniform(.6, 1.2)
+        n = np.array([Q[1] - P[1], P[0] - Q[0]], np.float32); n /= np.linalg.norm(n) + 1e-6
+        if (c[i] - P) @ n < 0: n = -n
+        d = (xx - P[0]) * n[0] + (yy - P[1]) * n[1]; mx, my = xx - 2 * d * n[0], yy - 2 * d * n[1]
+        flap = np.where(d < 0, cv2.remap(a, mx, my, cv2.INTER_LINEAR), 0); a = a * np.clip(.5 - d, 0, 1)
+        if rng.random() < .65:                                                # towards the camera: the other side shows
+            f = cv2.remap(back.astype(np.float32), W - 1 - mx, my - (H - BH) / 2, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE) * rng.uniform(.75, 1.12)
+            f *= (1 - .3 * np.exp(d / 5) * (d < 0))[..., None]; sh = cv2.GaussianBlur(flap, (0, 0), 4)[..., None]
+            t = t * (1 - .4 * sh) * (1 - flap[..., None]) + f * flap[..., None]
+    return np.clip(t, 0, 255), a, c
+
+
 def coin_texture(A, rng, c):
     l = [x for x in A.coins[c] if x][int(rng.random() < .5) if all(A.coins[c]) else 0]
     t = l[rng.integers(len(l))].astype(np.float32)
@@ -299,6 +339,7 @@ def make_scene(A, rng, S=512):
             Lref = L
             d = d0 if same else CLASSES[rng.integers(6)]
             t, al, cor = bend(bill_texture(A, rng, d), rng, rng.uniform(0, .75) if kind in ("fan", "hands") else rng.uniform(0, .25))
+            if rng.random() < .6: t, al, cor = wear(t, al, cor, A.bills[d][int(rng.random() < .5)][0], rng)
             s = L / BW
             R = np.float32([[np.cos(a) * s, -np.sin(a) * s, x], [np.sin(a) * s, np.cos(a) * s, y], [0, 0, 1]]) @ np.float32([[1, 0, -BW / 2], [0, 1, -t.shape[0] / 2], [0, 0, 1]])
             j = np.eye(3, dtype=np.float32); j[2, :2] = rng.normal(0, .00012, 2)

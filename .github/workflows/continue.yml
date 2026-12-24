@@ -1,0 +1,14 @@
+# Two more training stages on top of a model from an earlier run, for example after improving the scenes.
+name: Continue training
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: "Run id that holds the starting model", required: true }
+      from: { description: "Its artifact", default: "model-stage1" }
+      scenes: { description: "Scenes per stage", default: "16000" }
+      minutes: { description: "Training minutes per stage", default: "160" }
+permissions: { contents: read, actions: read }
+concurrency: { group: train }
+jobs:
+  stage2: { uses: ./.github/workflows/train-stage.yml, with: { stage: 2, from: "${{ inputs.from }}", from_run: "${{ inputs.run }}", lr: "0.0012", scenes: "${{ inputs.scenes }}", minutes: "${{ inputs.minutes }}" } }
+  stage3: { needs: stage2, uses: ./.github/workflows/train-stage.yml, with: { stage: 3, from: model-stage2, lr: "0.0006", scenes: "${{ inputs.scenes }}", minutes: "${{ inputs.minutes }}" } }

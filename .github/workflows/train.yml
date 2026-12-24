@@ -7,7 +7,7 @@ on:
       scenes: { description: "Scenes per stage", default: "16000" }
       minutes: { description: "Training minutes, first stage", default: "75" }
       long: { description: "Training minutes, later stages", default: "160" }
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 concurrency: { group: train }
 jobs:
   stage1: { uses: ./.github/workflows/train-stage.yml, with: { stage: 1, lr: "0.0016", scenes: "${{ inputs.scenes }}", minutes: "${{ inputs.minutes }}" } }

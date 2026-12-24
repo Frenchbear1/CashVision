@@ -89,6 +89,9 @@ the unclear ones.
 Rendered scenes reuse the same reference scans as training, so those scores are optimistic. The
 photographs are the honest check, and there are only seven.
 
+Bills in the scenes are faded, stained, creased, wrinkled, torn, written on, curled, folded at the corners or in half.
+Balled-up bills and bills folded more than once are not covered.
+
 ## Roadmap
 
 1. **Real footage.** Record 100 or more short clips on several phones with the true total written down:
