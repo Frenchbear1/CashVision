@@ -42,7 +42,8 @@ export function startOverlay(canvas: HTMLCanvasElement, media: () => { w: number
       o.alpha += (1 - o.alpha) * glide; o.pop = t.counted ? Math.max(0, 1 - (t0 - t.countedAt) / 380) : 0;
       paint(t, o, tracker.look(t, t0)); hits.push({ t, at: o.at });
     }
-    for (const { t } of hits) label(t, shown.get(t.id)!, tracker.look(t, t0));
+    const crowded = hits.filter(h => h.t.bill).length > 9;
+    for (const { t } of hits) label(t, shown.get(t.id)!, tracker.look(t, t0), crowded);
   };
   const paint = (t: Track, o: Shown, look: Look) => {
     const c = COLORS[look];
@@ -54,16 +55,16 @@ export function startOverlay(canvas: HTMLCanvasElement, media: () => { w: number
     if (o.pop) { g.fillStyle = c; g.globalAlpha = o.alpha * o.pop * 0.35; g.fill(); g.globalAlpha = o.alpha; }
     g.shadowColor = "rgba(0,0,0,.55)"; g.shadowBlur = 3; g.stroke(); g.shadowBlur = 0; g.setLineDash([]); g.globalAlpha = 1;
   };
-  const label = (t: Track, o: Shown, look: Look) => {
-    const D = DENOMS[tracker.denomOf(t)], coin = !t.bill, size = coin ? Math.max(10, Math.min(14, longSide(o.quad) * 0.32)) : 15;
-    const text = look === "conflict" ? "Overlap" : look === "uncertain" ? `${D.label}?` : D.label;
-    const sub = coin ? "" : ` ${t.id} · ${Math.round(tracker.confidenceOf(t) * 100)}%`;
+  const label = (t: Track, o: Shown, look: Look, crowded: boolean) => {
+    const D = DENOMS[tracker.denomOf(t)], coin = !t.bill, small = coin || crowded, size = coin ? Math.max(10, Math.min(14, longSide(o.quad) * 0.32)) : crowded ? 11 : 15;
+    const text = look === "conflict" ? (crowded ? "?" : "Overlap") : look === "uncertain" ? `${D.label}?` : D.label;
+    const sub = small ? "" : ` ${t.id} · ${Math.round(tracker.confidenceOf(t) * 100)}%`;
     g.globalAlpha = o.alpha; g.textBaseline = "middle"; g.textAlign = "left";
     g.font = `700 ${size}px "Hanken Grotesk Variable", sans-serif`; const a = g.measureText(text).width;
     g.font = `500 11px "Hanken Grotesk Variable", sans-serif`; const b = sub ? g.measureText(sub).width + 3 : 0;
-    const w = a + b + (coin ? 8 : 14), h = size + (coin ? 5 : 9), x = o.at.x - w / 2, y = o.at.y - h / 2;
+    const w = a + b + (small ? 8 : 14), h = size + (small ? 5 : 9), x = o.at.x - w / 2, y = o.at.y - h / 2;
     g.fillStyle = "rgba(17,18,20,.84)"; g.beginPath(); g.roundRect(x, y, w, h, h / 2.6); g.fill();
-    g.fillStyle = COLORS[look]; g.font = `700 ${size}px "Hanken Grotesk Variable", sans-serif`; g.fillText(text, x + (coin ? 4 : 7), o.at.y + 1);
+    g.fillStyle = COLORS[look]; g.font = `700 ${size}px "Hanken Grotesk Variable", sans-serif`; g.fillText(text, x + (small ? 4 : 7), o.at.y + 1);
     if (sub) { g.fillStyle = "rgba(255,255,255,.72)"; g.font = `500 11px "Hanken Grotesk Variable", sans-serif`; g.fillText(sub, x + 9 + a, o.at.y + 1); }
     g.globalAlpha = 1;
   };

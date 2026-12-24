@@ -1,12 +1,12 @@
 /// <reference lib="webworker" />
 /** Runs the network off the main thread so the interface never waits for it. */
 import * as ort from "onnxruntime-web/webgpu";
-import { CHANNELS, decode, duplicate, type Detection } from "./decode";
+import { CHANNELS, decode, type Detection } from "./decode";
 import { settleCoinSizes } from "./coinsize";
 
 export type ToWorker =
   | { type: "load"; model: string; base: string }
-  | { type: "frame"; id: number; image: ImageBitmap; w: number; h: number; deep: boolean };
+  | { type: "frame"; id: number; image: ImageBitmap; w: number; h: number; photo: boolean };
 export type FromWorker =
   | { type: "ready"; backend: string }
   | { type: "failed"; message: string }
@@ -40,35 +40,14 @@ async function infer(x: Float32Array, w: number, h: number, thr: number) {
   t.dispose(); input.dispose();
   return dets;
 }
-function pixels(img: ImageBitmap, sx: number, sy: number, sw: number, sh: number, w: number, h: number) {
+function pixels(img: ImageBitmap, w: number, h: number) {
   if (!canvas || canvas.width !== w || canvas.height !== h) canvas = new OffscreenCanvas(w, h);
   const g = canvas.getContext("2d", { willReadFrequently: true })!;
   g.imageSmoothingQuality = "high";
-  g.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+  g.drawImage(img, 0, 0, w, h);
   const p = g.getImageData(0, 0, w, h).data, n = w * h, x = new Float32Array(3 * n);
   for (let i = 0, j = 0; i < n; i++, j += 4) { x[i] = p[j] / 255; x[i + n] = p[j + 1] / 255; x[i + 2 * n] = p[j + 2] / 255; }
   return x;
-}
-
-/**
- * Stills can afford a second, closer look: four overlapping tiles at twice the detail.
- * Tiles are authoritative for small items, the whole view for anything a tile would cut.
- */
-async function deepLook(img: ImageBitmap, w: number, h: number) {
-  const whole = await infer(pixels(img, 0, 0, img.width, img.height, w, h), w, h, 0.3);
-  if (img.width < w * 1.4) return whole;
-  const kept: Detection[] = [], f = 0.58, tw = img.width * f, th = img.height * f;
-  for (const ty of [0, 1]) for (const tx of [0, 1]) {
-    const ox = tx * (img.width - tw), oy = ty * (img.height - th);
-    for (const d of await infer(pixels(img, ox, oy, tw, th, w, h), w, h, 0.3)) {
-      const edge = d.quad.some(p => (tx && p.x < 3) || (!tx && p.x > w - 3) || (ty && p.y < 3) || (!ty && p.y > h - 3));
-      const at = (x: number, y: number) => ({ x: ((x / w) * tw + ox) * (w / img.width), y: ((y / h) * th + oy) * (h / img.height) });
-      if (!edge) kept.push({ ...d, ...at(d.x, d.y), quad: d.quad.map(p => at(p.x, p.y)) as Detection["quad"] });
-    }
-  }
-  const out: Detection[] = [];
-  for (const d of [...kept, ...whole].sort((a, b) => b.score - a.score)) if (!out.some(o => duplicate(d, o))) out.push(d);
-  return out;
 }
 
 self.onmessage = async ({ data: m }: MessageEvent<ToWorker>) => {
@@ -79,7 +58,7 @@ self.onmessage = async ({ data: m }: MessageEvent<ToWorker>) => {
   }
   const t = performance.now();
   try {
-    const dets = m.deep ? await deepLook(m.image, m.w, m.h) : await infer(pixels(m.image, 0, 0, m.image.width, m.image.height, m.w, m.h), m.w, m.h, 0.18);
+    const dets = await infer(pixels(m.image, m.w, m.h), m.w, m.h, m.photo ? 0.35 : 0.18);
     post({ type: "result", id: m.id, dets: settleCoinSizes(dets), ms: performance.now() - t });
   } catch (e) { post({ type: "failed", message: e instanceof Error ? e.message : String(e) }); }
   finally { m.image.close(); }

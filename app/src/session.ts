@@ -90,7 +90,7 @@ export async function capture(img: ImageBitmapSource, fresh: boolean) {
     const s = Math.min(1, 1600 / Math.max(image.width, image.height)), c = document.createElement("canvas");
     c.width = image.width * s; c.height = image.height * s; c.getContext("2d")!.drawImage(image, 0, 0, c.width, c.height);
     frozen.value = await new Promise<string>(r => c.toBlob(b => r(URL.createObjectURL(b!)), "image/jpeg", 0.88));
-    frame = inputSize(image.width, image.height);
+    frame = inputSize(image.width, image.height, true);
     const { dets, ms } = await detector.detect(image, true);
     latency.value = ms;
     tracker.opts.confidence = settings.value.confidence; hold();

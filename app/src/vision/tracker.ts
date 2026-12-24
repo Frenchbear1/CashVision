@@ -41,10 +41,12 @@ export interface Track {
   /** Which denomination family this is. A bill never turns into a coin. */
   bill: boolean;
 }
-export interface TrackerOptions { policy: Policy; confidence: number; hits: number }
+export interface TrackerOptions { policy: Policy; confidence: number; hits: number;
+  /** How fast looks at one item add up to certainty. Neighbouring frames repeat the same mistake, so slowly. */
+  gain: number }
 export interface Frame { w: number; h: number }
 
-const FORGET_NEW = 350, HIDE_AFTER = 260, LONG = 1e9;
+const LONG = 1e9;
 
 export class Tracker {
   tracks: Track[] = [];
@@ -52,10 +54,13 @@ export class Tracker {
   opts: TrackerOptions;
   private next = 1;
   private last = -1;
+  /** Typical time between looks. A slow phone must not lose items between two of them. */
+  private pace = 66;
+  private get hideAfter() { return Math.min(1500, Math.max(260, this.pace * 2.6)); }
   /** When the camera was last seen sweeping. A pan can go unmeasured for a few frames at a time. */
   private panned = -LONG;
   private frame: Frame = { w: 480, h: 640 };
-  constructor(opts: Partial<TrackerOptions> = {}) { this.opts = { policy: "together", confidence: 0.75, hits: 4, ...opts }; }
+  constructor(opts: Partial<TrackerOptions> = {}) { this.opts = { policy: "together", confidence: 0.75, hits: 4, gain: 0.3, ...opts }; }
 
   denomOf(t: Track) { return t.manual ?? best(t.probs); }
   confidenceOf(t: Track) { return t.manual !== null ? 1 : t.probs[best(t.probs)]; }
@@ -70,6 +75,7 @@ export class Tracker {
   update(dets: Detection[], now: number, frame: Frame): void {
     this.frame = frame;
     const dt = this.last < 0 ? 0 : Math.min(250, now - this.last);
+    if (this.last >= 0) this.pace += (Math.min(1500, now - this.last) - this.pace) * 0.15;
     this.last = now;
     const live = this.tracks.filter(t => t.phase !== "gone");   // removed items too, or the camera would add them back
     const strong = dets.filter(d => d.score >= 0.4), weak = dets.filter(d => d.score < 0.4);
@@ -96,13 +102,13 @@ export class Tracker {
     const fresh = this.associate(lost, free, now, 0, 0.8, seen, null);
 
     // 4. genuinely new
-    for (const d of fresh) if (d.score >= 0.4) seen.add(this.birth(d, now));
+    for (const d of fresh) if (d.score >= 0.5) seen.add(this.birth(d, now));
 
     // 5. life cycle
     for (const t of [...this.tracks]) {
       if (seen.has(t)) this.settle(t, now); else this.lose(t, now);
     }
-    this.tracks = this.tracks.filter(t => t.counted || t.removed || t.phase === "unsure" || t.phase === "hidden" || now - t.seen < FORGET_NEW);
+    this.tracks = this.tracks.filter(t => t.counted || t.removed || t.phase === "unsure" || t.phase === "hidden" || now - t.seen < this.hideAfter * 1.35);
     this.tracks = this.tracks.filter(t => t.counted || t.removed || t.manual !== null || now - t.seen < 2500);
     this.findConflicts(now);
   }
@@ -149,7 +155,7 @@ export class Tracker {
     let q = d.quad;
     if (t.bill && cornerError(t.quad, q).flipped) q = [q[2], q[3], q[0], q[1]];
     const gap = now - t.seen, was = center(t.quad), is = center(q);
-    if (gap > HIDE_AFTER && t.counted) { t.returnedAt = now; t.vel = { x: 0, y: 0 }; }
+    if (gap > this.hideAfter && t.counted) { t.returnedAt = now; t.vel = { x: 0, y: 0 }; }
     else if (dt > 0) {
       const g = Math.max(dt, gap), k = 0.5;
       t.vel = { x: t.vel.x * (1 - k) + ((is.x - was.x) / g) * k, y: t.vel.y * (1 - k) + ((is.y - was.y) / g) * k };
@@ -162,13 +168,13 @@ export class Tracker {
     // neighbouring frames are not independent looks, so old evidence fades and no single frame decides
     const w = 0.35 + 0.65 * Math.min(1, d.vis * 2);
     t.evidence = t.evidence.map((e, i) => e * 0.88 + Math.log(d.probs[i] + 0.02) * w);
-    t.probs = soft(t.evidence.map(e => e * 0.45));
+    t.probs = soft(t.evidence.map(e => e * this.opts.gain));
     t.hits++; t.seen = now; t.left = null;
   }
   private birth(d: Detection, now: number): Track {
     const evidence = d.probs.map(p => Math.log(p + 0.02));
     const t: Track = {
-      id: this.next++, quad: d.quad, last: d.quad, first: d.quad, anchor: { x: d.x, y: d.y }, vel: { x: 0, y: 0 }, evidence, probs: soft(evidence.map(e => e * 0.45)),
+      id: this.next++, quad: d.quad, last: d.quad, first: d.quad, anchor: { x: d.x, y: d.y }, vel: { x: 0, y: 0 }, evidence, probs: soft(evidence.map(e => e * this.opts.gain)),
       score: d.score, vis: d.vis, hits: 1, born: now, seen: now, phase: "new", counted: false, countedAt: 0, manual: null, removed: false,
       conflict: false, left: null, returnedAt: -LONG, bill: isBill(best(d.probs)),
     };
@@ -183,7 +189,7 @@ export class Tracker {
 
   private settle(t: Track, now: number) {
     if (t.counted || t.removed) { t.phase = "counted"; return; }
-    const sure = this.confidenceOf(t) >= this.opts.confidence && t.score >= 0.45;
+    const sure = this.confidenceOf(t) >= this.opts.confidence && t.score >= 0.55;
     if (t.hits >= this.opts.hits && sure) {
       const old = this.previousIdentity(t, now);
       if (old) this.merge(old, t, now);
@@ -191,7 +197,7 @@ export class Tracker {
     } else t.phase = t.hits >= this.opts.hits + 3 ? "unsure" : "new";
   }
   private lose(t: Track, now: number) {
-    if (now - t.seen <= HIDE_AFTER) return;
+    if (now - t.seen <= this.hideAfter) return;
     if (t.phase === "gone") return;
     const c = t.anchor, m = Math.min(longSide(t.quad), shortSide(t.quad)) * 0.6, { w, h } = this.frame;
     const outside = c.x < m || c.y < m || c.x > w - m || c.y > h - m;
@@ -207,11 +213,11 @@ export class Tracker {
     const d = this.denomOf(t);
     let pick: Track | null = null, cost = Infinity;
     // misread at first and now read properly, without ever moving: one bill, new denomination
-    for (const o of this.tracks) if (o !== t && o.counted && !o.removed && o.bill === t.bill && !this.wellRead(o) && now - o.seen > HIDE_AFTER
+    for (const o of this.tracks) if (o !== t && o.counted && !o.removed && o.bill === t.bill && !this.wellRead(o) && now - o.seen > this.hideAfter
       && t.born - o.seen < 400 && cornerError(o.last, t.first).e < 0.06) return o;
     for (const o of this.tracks) {
       if (o === t || !(o.counted || o.removed) || o.bill !== t.bill || this.denomOf(o) !== d) continue;
-      if (now - o.seen <= HIDE_AFTER) continue;
+      if (now - o.seen <= this.hideAfter) continue;
       const near = Math.min(dist(center(o.quad), center(t.quad)), dist(center(o.last), center(t.quad))) / longSide(t.quad);
       if (this.opts.policy === "passing") {
         if (now - o.seen > 1200 || near > 0.5) continue;      // a flicker, not a comeback
@@ -230,7 +236,7 @@ export class Tracker {
 
   /** Red: two identities claim the same place, or a sliver too covered to read. */
   private findConflicts(now: number) {
-    const v = this.tracks.filter(t => !t.removed && t.phase !== "gone" && now - t.seen < HIDE_AFTER);
+    const v = this.tracks.filter(t => !t.removed && t.phase !== "gone" && now - t.seen < this.hideAfter);
     for (const t of v) t.conflict = !t.counted && t.phase === "unsure" && t.bill && t.vis < 0.16;
     for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) {
       const a = v[i], b = v[j];
@@ -249,15 +255,16 @@ export class Tracker {
   }
   /** Seen for long enough to matter, but not good enough to count. */
   uncertain() { return this.tracks.filter(t => !t.removed && !t.counted && t.phase === "unsure"); }
-  inView(now: number) { return this.tracks.filter(t => !t.removed && now - t.seen < HIDE_AFTER && (t.counted || t.hits > 1)); }
+  inView(now: number) { return this.tracks.filter(t => !t.removed && now - t.seen < this.hideAfter && (t.counted || t.hits > 1)); }
 
   /** A single photograph. There is no second frame to agree with, so ask more of the first. */
   still(dets: Detection[], now: number, frame: Frame) {
     this.frame = frame; this.last = now;
+    const bar = 1 - (1 - this.opts.confidence) * 0.4;
     for (const d of dets) if (d.score >= 0.35) {
       const t = this.birth(d, now);
       t.probs = d.probs.slice(); t.hits = this.opts.hits + 3;
-      if (d.score >= 0.5 && this.confidenceOf(t) >= this.opts.confidence) { t.counted = true; t.countedAt = now; t.phase = "counted"; } else t.phase = "unsure";
+      if (d.score >= 0.5 && this.confidenceOf(t) >= bar) { t.counted = true; t.countedAt = now; t.phase = "counted"; } else t.phase = "unsure";
     }
     this.findConflicts(now);
   }
@@ -271,7 +278,7 @@ export class Tracker {
   setDenomination(id: number, d: number, now: number) {
     const t = this.tracks.find(t => t.id === id); if (!t) return;
     t.manual = d; t.bill = isBill(d); t.conflict = false; t.removed = false;
-    if (!t.counted) { t.counted = true; t.countedAt = now; t.phase = now - t.seen < HIDE_AFTER ? "counted" : "hidden"; }
+    if (!t.counted) { t.counted = true; t.countedAt = now; t.phase = now - t.seen < this.hideAfter ? "counted" : "hidden"; }
   }
   /** Removed items stay tracked, so the camera cannot quietly add them back. */
   setRemoved(id: number, removed: boolean) { const t = this.tracks.find(t => t.id === id); if (t) t.removed = removed; }
