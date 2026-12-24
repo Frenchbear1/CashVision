@@ -90,6 +90,7 @@ Rendered scenes reuse the same reference scans as training, so those scores are 
 photographs are the honest check, and there are only seven.
 
 Bills in the scenes are faded, stained, creased, wrinkled, torn, written on, curled, folded at the corners or in half.
+Layouts include heaps of up to 40 bills, fans of up to 37, and a stack being thumbed from hand to table.
 Balled-up bills and bills folded more than once are not covered.
 
 ## Roadmap

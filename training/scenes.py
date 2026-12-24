@@ -251,7 +251,7 @@ def coin_texture(A, rng, c):
     return np.clip(out, 0, 255), np.clip((1 - rr) * CT / 3, 0, 1)
 
 
-def finger(img, ids, rng, S, p, ang, width, length, tone):
+def finger(img, ids, rng, S, p, ang, width, length, tone, nail=True):
     """A soft-shaded capsule in a skin tone, drawn over the cash."""
     n = 14
     d = np.array([np.cos(ang), np.sin(ang)]); nrm = np.array([-d[1], d[0]])
@@ -269,7 +269,7 @@ def finger(img, ids, rng, S, p, ang, width, length, tone):
     roi *= 1 - cv2.GaussianBlur(mm.astype(np.float32) / 255, (0, 0), 5)[..., None] * .35
     a = (mm.astype(np.float32) / 255)[..., None]
     roi[:] = roi * (1 - a) + (tone * (sh * (1 + smooth(rng, *mm.shape, 5) * .04))[..., None]) * a
-    if rng.random() < .6:                                                     # nail
+    if nail and rng.random() < .6:                                            # nail
         c = np.array(p) + d * width * .15
         nm = np.zeros((S, S), np.uint8)
         cv2.ellipse(nm, tuple(int(v) for v in c), (max(1, int(width * .42)), max(1, int(width * .3))), float(np.degrees(ang)), 0, 360, 255, -1, cv2.LINE_AA)
@@ -284,7 +284,7 @@ SKIN = np.float32([[150, 180, 225], [120, 155, 210], [95, 130, 190], [70, 100, 1
 # ---------- layouts ----------
 def bill_layout(rng, S):
     """Centre, angle and scale for each bill, back to front."""
-    kind = rng.choice(["spread", "fan", "stairs", "pile", "hands"], p=[.24, .3, .18, .14, .14])
+    kind = rng.choice(["spread", "fan", "stairs", "pile", "hands", "heap", "deck"], p=[.18, .25, .13, .1, .08, .14, .12])
     out, grips = [], []
     if kind == "spread":
         n = int(rng.integers(1, 14)); L = S * rng.uniform(.22, .9 if n < 4 else .5)
@@ -292,6 +292,20 @@ def bill_layout(rng, S):
     elif kind == "pile":
         n = int(rng.integers(3, 14)); L = S * rng.uniform(.3, .65); c = rng.uniform(.35, .65, 2) * S; sp = rng.uniform(.12, .32) * S
         for _ in range(n): out.append((c[0] + rng.normal() * sp, c[1] + rng.normal() * sp, rng.uniform(0, 2 * np.pi), L))
+    elif kind == "heap":                                    # a whole wad emptied onto a table
+        n = int(rng.integers(14, 41)); L = S * rng.uniform(.17, .36); w = rng.uniform(.13, .24) * S; h = w * rng.uniform(.25, .8); lean = rng.uniform(0, 2 * np.pi); loose = rng.uniform(.3, 1.6)
+        t = rng.uniform(0, np.pi); c = rng.uniform(.42, .58, 2) * S
+        for _ in range(n):
+            u, v = np.clip(rng.normal(), -2, 2) * w, rng.normal() * h
+            out.append((c[0] + u * np.cos(t) - v * np.sin(t), c[1] + u * np.sin(t) + v * np.cos(t), lean + rng.normal(0, loose) + (np.pi if rng.random() < .4 else 0), L * rng.uniform(.97, 1.03)))
+    elif kind == "deck":                                    # thumbing a stack out of one hand onto a pile
+        L = S * rng.uniform(.38, .7); a = -np.pi / 2 + rng.normal(0, .3); c = np.array([rng.uniform(.18, .45), rng.uniform(.45, .65)]) * S; sgn = 1 if rng.random() < .7 else -1
+        if sgn < 0: c[0] = S - c[0]
+        for _ in range(int(rng.integers(0, 16))): out.append((c[0] + sgn * rng.uniform(.3, .75) * L, c[1] + rng.normal(.1, .16) * L, a + sgn * rng.normal(.35, .4) + (np.pi if rng.random() < .3 else 0), L * rng.uniform(.95, 1)))
+        x = -.16 * L
+        for _ in range(int(rng.integers(5, 22))): out.append((c[0] + sgn * x, c[1] + rng.normal(0, .008) * L, a + rng.normal(0, .012) + (np.pi if rng.random() < .3 else 0), L)); x += L * rng.uniform(.002, .03)
+        for k in range(int(rng.integers(2, 6))): x += L * rng.uniform(.06, .2); out.append((c[0] + sgn * x, c[1] + rng.normal(0, .02) * L, a + sgn * .09 * (k + 1) + rng.normal(0, .04) + (np.pi if rng.random() < .3 else 0), L))
+        grips.append((c + np.array([-sgn * .1, .3]) * L, a + sgn * .7, L))
     elif kind == "stairs":
         n = int(rng.integers(2, 11)); L = S * rng.uniform(.35, .85); a = rng.uniform(0, 2 * np.pi)
         along = rng.random() < .5; step = L * (rng.uniform(.05, .22) if along else rng.uniform(.05, .3))
@@ -304,8 +318,8 @@ def bill_layout(rng, S):
             n = int(rng.integers(2, 12 if kind == "fan" else 7)); L = S * (rng.uniform(.4, .95) if kind == "fan" else rng.uniform(.3, .55))
             piv = np.array([rng.uniform(.3, .7), rng.uniform(.6, .95)]) * S if kind == "fan" else np.array([.25 + .5 * h, rng.uniform(.6, .85)]) * S
             mid = -np.pi / 2 + rng.normal(0, .35)
-            if kind == "fan" and rng.random() < .3: n = int(rng.integers(10, 21))   # a full hand
-            step = min(rng.uniform(.07, .32), 2.7 / n); sgn = rng.choice([-1, 1])
+            if kind == "fan" and rng.random() < .3: n = int(rng.integers(10, 38))   # a full hand
+            step = min(rng.uniform(.07, .32), rng.uniform(1.8, 3.6) / n); sgn = rng.choice([-1, 1])
             # hold point: near one short end, usually towards a corner
             hx, hy = -L * rng.uniform(.28, .48), L * BH / BW * rng.uniform(-.35, .35)
             for k in range(n):
@@ -340,6 +354,9 @@ def make_scene(A, rng, S=512):
             d = d0 if same else CLASSES[rng.integers(6)]
             t, al, cor = bend(bill_texture(A, rng, d), rng, rng.uniform(0, .75) if kind in ("fan", "hands") else rng.uniform(0, .25))
             if rng.random() < .6: t, al, cor = wear(t, al, cor, A.bills[d][int(rng.random() < .5)][0], rng)
+            if rng.random() < (.12 if kind in ("deck", "heap") else .02):      # caught in mid-air
+                k = int(rng.integers(8, 44)); K = cv2.warpAffine(np.diag(np.zeros(k, np.float32)) + (np.arange(k)[:, None] == k // 2).astype(np.float32), cv2.getRotationMatrix2D((k / 2 - .5, k / 2 - .5), rng.uniform(0, 180), 1), (k, k)); K /= K.sum()
+                al = cv2.filter2D(np.float32(al), -1, K); t = cv2.filter2D(np.float32(t), -1, K)
             s = L / BW
             R = np.float32([[np.cos(a) * s, -np.sin(a) * s, x], [np.sin(a) * s, np.cos(a) * s, y], [0, 0, 1]]) @ np.float32([[1, 0, -BW / 2], [0, 1, -t.shape[0] / 2], [0, 0, 1]])
             j = np.eye(3, dtype=np.float32); j[2, :2] = rng.normal(0, .00012, 2)
@@ -352,6 +369,14 @@ def make_scene(A, rng, S=512):
             if rng.random() < .85:
                 w = L * rng.uniform(.085, .13)
                 for _ in range(rng.integers(1, 3)): finger(img, ids, rng, S, piv + rng.normal(0, .05 * L, 2), mid + np.pi + rng.normal(0, .5), w, L * .6, tone)
+            if rng.random() < .5:                                             # palm, wrist and sleeve
+                w = L * rng.uniform(.26, .42); back = mid + np.pi + rng.normal(0, .5); q = piv + np.array([np.cos(back), np.sin(back)]) * L * rng.uniform(.2, .4)
+                finger(img, ids, rng, S, q, back, w, L * rng.uniform(.7, 1.4), tone, nail=False)
+                if rng.random() < .5: finger(img, ids, rng, S, q + np.array([np.cos(back), np.sin(back)]) * L * .4, back, w * 1.25, L * 1.4, rng.uniform(20, 200) * rng.uniform(.7, 1.2, 3), nail=False)
+        if kind in ("heap", "deck") and rng.random() < .3:                    # the other hand moving things about
+            q, back = rng.uniform(.25, .75, 2) * S, np.pi / 2 + rng.normal(0, .5)
+            for k in range(4): finger(img, ids, rng, S, q + np.array([(k - 1.5) * .06, abs(k - 1.3) * .03]) * S, back + (1.5 - k) * .12, S * .05, S * .24, tone)
+            finger(img, ids, rng, S, q + np.array([0, .24]) * S, back, S * .22, S * .5, tone, nail=False)
         if not grips and rng.random() < .2:
             for _ in range(rng.integers(1, 5)): finger(img, ids, rng, S, rng.uniform(.1, .9, 2) * S, rng.uniform(0, 6.28), S * rng.uniform(.05, .1), S * .5, tone)
     if mode in ("coins", "both"):
@@ -386,7 +411,7 @@ def make_scene(A, rng, S=512):
     if rng.random() < .3: img *= (1 - np.clip(smooth(rng, S, S, 4), 0, 1.2) * rng.uniform(.1, .45))[..., None]
     if rng.random() < .25:
         g = np.exp(-((xx - rng.uniform(-1, 1)) ** 2 + (yy - rng.uniform(-1, 1)) ** 2) / rng.uniform(.02, .2)); img += g[..., None] * rng.uniform(20, 130)
-    img *= np.array([rng.uniform(.75, 1.15), 1, rng.uniform(.88, 1.2)], np.float32) * rng.uniform(.6, 1.45)
+    img *= np.array([rng.uniform(.6, 1.15), 1, rng.uniform(.88, 1.2)], np.float32) * rng.uniform(.6, 1.45)
     if rng.random() < .3: img = cv2.GaussianBlur(img, (0, 0), rng.uniform(.4, 1.5))
     if rng.random() < .15:
         k = int(rng.integers(3, 10)); K = np.zeros((k, k), np.float32); K[k // 2] = 1
