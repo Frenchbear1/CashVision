@@ -1,0 +1,41 @@
+# Renders videos with known contents, runs a trained model and the app's own tracker on them,
+# and reports finished counts. Rendered cash, so an upper bound on real-world accuracy.
+name: Evaluate counting
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: "Training run id", required: true }
+      stage: { description: "Which stage's model", default: "3" }
+      clips: { description: "Clips per kind", default: "12" }
+permissions: { contents: read, actions: read }
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: pip install -q numpy opencv-python-headless onnxruntime
+      - uses: actions/cache@v4
+        id: raw
+        with: { path: /tmp/raw, key: "raw-${{ hashFiles('training/sources.json', 'training/fetch_*.mjs') }}" }
+      - if: steps.raw.outputs.cache-hit != 'true'
+        working-directory: training
+        run: node fetch_sources.mjs /tmp/raw && node fetch_backgrounds.mjs /tmp/raw
+      - uses: actions/download-artifact@v4
+        with: { name: "model-stage${{ inputs.stage }}", path: /tmp/model, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}" }
+      - name: Render clips
+        working-directory: training
+        run: rm -f /tmp/raw/assets.pkl && python generate.py /tmp/raw /tmp/warm 4 1 1 && python clips.py /tmp/raw /tmp/clips ${{ inputs.clips }}
+      - name: Detect
+        working-directory: training
+        run: python infer_clips.py /tmp/model/cashnet-usd.onnx /tmp/clips
+      - name: Count
+        working-directory: app
+        run: npm ci --silent && for c in 0.6 0.75 0.9; do echo "confidence $c"; CLIPS=/tmp/clips CONF=$c V=1 OUT=/tmp/clips/result-$c.json npx vitest run --config tests/eval.config.ts; done
+      - run: cd /tmp/clips && mkdir -p /tmp/out && cp result-*.json /tmp/out/ && for d in */; do mkdir -p /tmp/out/$d; cp $d/*.json /tmp/out/$d; done; for k in fan shuffle spread coins sweep deal; do for d in $(ls -d $k* | head -2); do cp $d/*.jpg /tmp/out/$d/; done; done
+      - uses: actions/upload-artifact@v4
+        with: { name: evaluation, path: /tmp/out, retention-days: 30 }
