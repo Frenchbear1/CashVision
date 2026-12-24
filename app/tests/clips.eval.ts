@@ -11,7 +11,7 @@ it("measures finished counts", () => {
     if (!fs.existsSync(`${dir}/${d}/dets.json`)) continue;
     const t = JSON.parse(fs.readFileSync(`${dir}/${d}/truth.json`, "utf8")), frames = JSON.parse(fs.readFileSync(`${dir}/${d}/dets.json`, "utf8"));
     const k = new Tracker({ policy: t.kind === "deal" ? "passing" : "together", confidence: conf });
-    frames.forEach((f: any, i: number) => k.update(settleCoinSizes(f), (i * 1000) / t.fps, { w: 480, h: 640 }));
+    frames.forEach((f: any, i: number) => k.update(settleCoinSizes(f), (i * 1000) / t.fps, t.size ?? { w: 480, h: 640 }));
     const want = DENOMS.map(() => 0); for (const c of t.items) want[c]++;
     const got = k.tally(), cents = want.reduce((a, n, i) => a + n * DENOMS[i].cents, 0);
     const over = got.per.reduce((a, n, i) => a + Math.max(0, n - want[i]), 0), under = got.per.reduce((a, n, i) => a + Math.max(0, want[i] - n), 0);
