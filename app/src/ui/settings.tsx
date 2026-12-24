@@ -37,7 +37,7 @@ export function SettingsPage() {
         {"vibrate" in navigator && <Toggle k="haptics" t="Vibration" />}
         <Toggle k="sound" t="Sound" d="A soft tick for each item counted." /></section>
       <section class="group"><h2>Currency</h2><label class="pick"><b>Currency</b><select value={s.currency} onChange={e => set("currency", (e.target as HTMLSelectElement).value)}>{CURRENCIES.map(c => <option value={c.code}>{c.name}</option>)}</select></label></section>
-      <p class="note foot">Pictures are processed on this device and never leave it. CashVision does not check whether money is genuine.{modelState.value === "ready" && ` Running on ${backend.value === "webgpu" ? "the graphics chip" : "the processor"}${latency.value ? `, ${Math.round(latency.value)} ms a look` : ""}.`}</p>
+      <p class="note foot">Pictures are processed on this device and never leave it. CashVision does not check whether money is genuine. This is an early version: always check the total yourself.{modelState.value === "ready" && ` Running on ${backend.value === "webgpu" ? "the graphics chip" : "the processor"}${latency.value ? `, ${Math.round(latency.value)} ms a look` : ""}.`}</p>
     </main>
   );
 }

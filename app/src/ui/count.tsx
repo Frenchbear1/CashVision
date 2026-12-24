@@ -62,7 +62,7 @@ export function Count() {
   return (
     <main class="count">
       <header class="top">
-        <h1 class="brand">CashVision</h1>
+        <h1 class="brand">CashVision{!preview && <small>Early version</small>}</h1>
         <p class={`status ${st === "scanning" && !tap ? "live" : ""}`} role="status">{status}</p>
       </header>
 
@@ -122,7 +122,7 @@ function Welcome() {
     : stage.value === "paused" && c !== "failed" ? ["Paused", "Your count is kept. Tap Resume to carry on."]
     : stage.value === "review" ? ["Camera is off", "Your count is kept. Save it or keep editing."]
     : c === "failed" ? ["The camera did not start", "Close other apps that use it, then try again."]
-    : ["Fan it, spread it, pour it out", settings.value.mode === "tap" ? "Get everything in the picture, then scan once." : "Bills in your hand or coins on the floor. Keep moving until every one has a green outline."];
+    : ["Fan it, spread it, pour it out", settings.value.mode === "tap" ? "Get everything in the picture, then scan once." : "Bills in your hand or coins on the floor. Keep moving until every one has a green outline. It still makes mistakes, so check the total."];
   return (
     <div class="welcome">
       <svg viewBox="0 0 220 130" aria-hidden="true">{[-34, -17, 0, 17, 34].map((a, i) => <g transform={`rotate(${a} 110 190)`}><rect x="82" y={42 + Math.abs(a) * 0.1} width="56" height="124" rx="5" class={i === 4 ? "u" : ""} /></g>)}</svg>

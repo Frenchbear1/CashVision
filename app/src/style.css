@@ -22,6 +22,7 @@ ul { list-style: none; }
 .count { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
 .top { display: grid; grid-template-columns: 1fr auto; align-items: center; min-height: 44px; padding: 2px 18px 6px; }
 .brand { font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
+.brand small { margin-left: 8px; font-size: 13px; font-weight: 550; letter-spacing: 0; color: var(--soft); }
 .status { font-size: 14px; font-weight: 550; color: var(--soft); display: flex; align-items: center; gap: 7px; }
 .status.live { color: var(--text); }
 .status.live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
