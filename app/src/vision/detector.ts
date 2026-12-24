@@ -7,8 +7,11 @@ export const modelState = signal<"idle" | "loading" | "ready" | "failed">("idle"
 export const modelError = signal("");
 export const backend = signal("");
 
-/** Network input: 3:4 to match phone cameras. Both sides must divide by 32. */
-export const inputSize = (w: number, h: number) => (h >= w ? { w: 480, h: 640 } : { w: 640, h: 480 });
+/** Network input: the shape of the picture, about 480 x 640 pixels in all, sides divisible by 32. */
+export function inputSize(w: number, h: number) {
+  const r = Math.min(2.2, Math.max(1 / 2.2, w / h)), side = (v: number) => Math.max(256, Math.round(v / 32) * 32);
+  return { w: side(Math.sqrt(307200 * r)), h: side(Math.sqrt(307200 / r)) };
+}
 
 class Detector {
   private worker: Worker | null = null;

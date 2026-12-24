@@ -76,3 +76,25 @@ the unclear ones.
 | `app/src/vision/money.ts` | Currency tables; a new currency starts here |
 | `app/src/session.ts` | One count from start to save |
 | `training/` | Scene generator, network, training, export, evaluation |
+
+## How it is tested
+
+| Layer | Test | What it can show |
+|---|---|---|
+| Counting rules | `npm test`: simulated detections with noise, dropouts and occlusion | Identity logic is right when the network is right |
+| Network | 400 held-out rendered scenes, every training stage | Finding and reading, on rendered cash |
+| Network + tracker | *Evaluate counting* workflow: rendered video of fans, shuffles, spreads, floors, sweeps and dealing | Finished totals, extra and missed items |
+| Reality | `eval_real.py`: hand-counted photographs, never used in training | Whether any of it carries over |
+
+Rendered scenes reuse the same reference scans as training, so those scores are optimistic. The
+photographs are the honest check, and there are only seven.
+
+## Roadmap
+
+1. **Real footage.** Record 100 or more short clips on several phones with the true total written down:
+   worn bills, dim rooms, patterned tables, fast shuffles. This decides everything after it.
+2. **Label by correction.** Run the model on that footage, fix its mistakes, and train on the result.
+   Keep a third of the clips out of training for good.
+3. **Measure on phones.** Frame rate, heat and battery on a mid-range Android and an older iPhone.
+4. **Native shell**, if those numbers call for it: haptics and torch on iPhone, faster inference.
+5. **More money**: $2 bills, older designs, half dollars, then other currencies through `money.ts`.
