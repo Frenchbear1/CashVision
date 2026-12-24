@@ -7,14 +7,15 @@ from model import CashNet
 from decode import decode
 import metrics
 cv2.setNumThreads(1)
-S, G = 512, 128
+SRC, S, ST = 512, 416, 8          # generated size, training crop, output stride
+G = S // ST
 
 def augment(im, lab, rng):
     lab = lab.copy()
     a = rng.integers(4) * np.pi / 2 + (rng.normal(0, .1) if rng.random() < .4 else 0)
-    k = np.exp(rng.uniform(np.log(.7), np.log(1.35))) if rng.random() < .5 else 1
-    c = S / 2 - .5; ca, sa = np.cos(a) * k, np.sin(a) * k; t = rng.uniform(-.08, .08, 2) * S if k != 1 else (0, 0)
-    M = np.float32([[ca, -sa, c - ca * c + sa * c + t[0]], [sa, ca, c - sa * c - ca * c + t[1]]])
+    k = np.exp(rng.uniform(np.log(.68), np.log(1.3)))
+    c = SRC / 2 - .5; o = S / 2 - .5; ca, sa = np.cos(a) * k, np.sin(a) * k; j = abs(SRC * k - S) / 2 + 12; t = rng.uniform(-j, j, 2)
+    M = np.float32([[ca, -sa, o - ca * c + sa * c + t[0]], [sa, ca, o - sa * c - ca * c + t[1]]])
     im = cv2.warpAffine(im, M, (S, S), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=tuple(int(v) for v in rng.integers(0, 255, 3)))
     if len(lab):
         f = lambda p: p @ M[:, :2].T + M[:, 2]
@@ -37,16 +38,16 @@ def targets(lab):
     cl = np.zeros((G, G), np.int64); q = np.zeros((8, G, G), np.float32); v = np.zeros((G, G), np.float32); sz = np.ones((G, G), np.float32); bill = np.zeros((G, G), np.float32)
     for r in lab:
         c = int(r[0]); Q = r[4:12].reshape(4, 2); side = min(np.linalg.norm(Q[1] - Q[0]), np.linalg.norm(Q[2] - Q[1]))
-        gx, gy = (r[1] - 1.5) / 4, (r[2] - 1.5) / 4; ix, iy = int(round(gx)), int(round(gy))
+        gx, gy = (r[1] - 3.5) / ST, (r[2] - 3.5) / ST; ix, iy = int(round(gx)), int(round(gy))
         if not (0 <= ix < G and 0 <= iy < G): continue
-        sg = np.clip(side * (r[3] if c < 6 else 1) / 8 / 3.2, .7, 2.4); R = int(np.ceil(sg * 3))
+        sg = np.clip(side * (r[3] if c < 6 else 1) / 2 / ST / 3.2, .6, 1.6); R = int(np.ceil(sg * 3))
         x0, x1, y0, y1 = max(0, ix - R), min(G, ix + R + 1), max(0, iy - R), min(G, iy + R + 1)
         yy, xx = np.mgrid[y0:y1, x0:x1]; g = np.exp(-((xx - ix) ** 2 + (yy - iy) ** 2) / (2 * sg * sg)).astype(np.float32)
         if r[12]: w[y0:y1, x0:x1] = np.minimum(w[y0:y1, x0:x1], 1 - (g > .1)); continue
         hm[y0:y1, x0:x1] = np.maximum(hm[y0:y1, x0:x1], g)
-        m = (g > .45) & (g > own[y0:y1, x0:x1]); s = (slice(y0, y1), slice(x0, x1))
+        m = (g > .4) & (g > own[y0:y1, x0:x1]); s = (slice(y0, y1), slice(x0, x1))
         own[s][m] = g[m]; cl[s][m] = c; v[s][m] = r[3]; bill[s][m] = c < 6; sz[s][m] = max(np.linalg.norm(Q[1] - Q[0]), 8)
-        for k in range(4): q[(2 * k, *s)][m] = (Q[k, 0] - xx[m] * 4 - 1.5) / 64; q[(2 * k + 1, *s)][m] = (Q[k, 1] - yy[m] * 4 - 1.5) / 64
+        for k in range(4): q[(2 * k, *s)][m] = (Q[k, 0] - xx[m] * ST - 3.5) / 64; q[(2 * k + 1, *s)][m] = (Q[k, 1] - yy[m] * ST - 3.5) / 64
         w[iy, ix] = 1
     return hm, w, own, cl, q, v, sz, bill
 

@@ -14,6 +14,7 @@ export interface Detection {
   vis: number;
 }
 export const CHANNELS = 20;
+const STRIDE = 8;
 export const best = (p: number[]) => { let k = 0; for (let i = 1; i < p.length; i++) if (p[i] > p[k]) k = i; return k; };
 const sig = (v: number) => 1 / (1 + Math.exp(-v));
 
@@ -33,7 +34,7 @@ export function decode(o: Float32Array, H: number, W: number, thr: number, max =
   peaks.sort((a, b) => o[b] - o[a]);
   const out: Detection[] = [];
   for (const i of peaks.slice(0, max)) {
-    const cx = (i % W) * 4 + 1.5, cy = Math.floor(i / W) * 4 + 1.5;
+    const cx = (i % W) * STRIDE + 3.5, cy = Math.floor(i / W) * STRIDE + 3.5;
     const probs: number[] = []; let mx = -Infinity, sum = 0;
     for (let c = 0; c < 10; c++) mx = Math.max(mx, o[(1 + c) * N + i]);
     for (let c = 0; c < 10; c++) { const e = Math.exp(o[(1 + c) * N + i] - mx); probs.push(e); sum += e; }

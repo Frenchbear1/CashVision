@@ -4,11 +4,12 @@ name: Train model
 on:
   workflow_dispatch:
     inputs:
-      scenes: { description: "Scenes per stage", default: "14000" }
-      minutes: { description: "Training minutes per stage", default: "150" }
+      scenes: { description: "Scenes per stage", default: "16000" }
+      minutes: { description: "Training minutes, first stage", default: "75" }
+      long: { description: "Training minutes, later stages", default: "160" }
 permissions: { contents: read }
 concurrency: { group: train }
 jobs:
   stage1: { uses: ./.github/workflows/train-stage.yml, with: { stage: 1, lr: "0.0016", scenes: "${{ inputs.scenes }}", minutes: "${{ inputs.minutes }}" } }
-  stage2: { needs: stage1, uses: ./.github/workflows/train-stage.yml, with: { stage: 2, from: model-stage1, lr: "0.0009", scenes: "${{ inputs.scenes }}", minutes: "${{ inputs.minutes }}" } }
-  stage3: { needs: stage2, uses: ./.github/workflows/train-stage.yml, with: { stage: 3, from: model-stage2, lr: "0.0005", scenes: "${{ inputs.scenes }}", minutes: "${{ inputs.minutes }}" } }
+  stage2: { needs: stage1, uses: ./.github/workflows/train-stage.yml, with: { stage: 2, from: model-stage1, lr: "0.0012", scenes: "${{ inputs.scenes }}", minutes: "${{ inputs.long }}" } }
+  stage3: { needs: stage2, uses: ./.github/workflows/train-stage.yml, with: { stage: 3, from: model-stage2, lr: "0.0006", scenes: "${{ inputs.scenes }}", minutes: "${{ inputs.long }}" } }

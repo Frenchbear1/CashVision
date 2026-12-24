@@ -1,6 +1,6 @@
 """Reference decoder, mirrored by app/src/vision/decode.ts."""
 import numpy as np
-def decode(o, thr=.3, stride=4, max_n=300):
+def decode(o, thr=.3, stride=8, max_n=300):
     """o: (20,H,W) logits -> list of dicts sorted by score."""
     s = 1 / (1 + np.exp(-o[0])); H, W = s.shape
     p = np.pad(s, 1, constant_values=-1)
@@ -9,7 +9,7 @@ def decode(o, thr=.3, stride=4, max_n=300):
     out = []
     for k in np.argsort(-s[ys, xs])[:max_n]:
         y, x = ys[k], xs[k]; l = o[1:11, y, x]; e = np.exp(l - l.max()); e /= e.sum()
-        cx, cy = x * stride + 1.5, y * stride + 1.5
+        cx, cy = x * stride + (stride - 1) / 2, y * stride + (stride - 1) / 2
         q = o[11:19, y, x].reshape(4, 2) * 64 + [cx, cy]
         c = int(e.argmax())
         d = dict(score=float(s[y, x]), cls=c, p=float(e[c]), probs=e, x=cx, y=cy, quad=q, vis=float(1 / (1 + np.exp(-o[19, y, x]))))
