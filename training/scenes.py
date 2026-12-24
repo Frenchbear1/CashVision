@@ -284,11 +284,14 @@ SKIN = np.float32([[150, 180, 225], [120, 155, 210], [95, 130, 190], [70, 100, 1
 # ---------- layouts ----------
 def bill_layout(rng, S):
     """Centre, angle and scale for each bill, back to front."""
-    kind = rng.choice(["spread", "fan", "stairs", "pile", "hands", "heap", "deck"], p=[.18, .25, .13, .1, .08, .14, .12])
+    kind = rng.choice(["spread", "fan", "stairs", "pile", "hands", "heap", "deck", "close"], p=[.15, .23, .11, .08, .07, .13, .1, .13])
     out, grips = [], []
     if kind == "spread":
         n = int(rng.integers(1, 14)); L = S * rng.uniform(.22, .9 if n < 4 else .5)
         for _ in range(n): out.append((rng.uniform(.05, .95) * S, rng.uniform(.05, .95) * S, rng.uniform(0, 2 * np.pi), L * rng.uniform(.93, 1.07)))
+    elif kind == "close":                                   # the camera right above a few bills
+        n = int(rng.integers(1, 6)); L = S * rng.uniform(.65, 1.3); t = rng.uniform(0, 2 * np.pi); loose = rng.choice([.06, .5, 3.])
+        for _ in range(n): out.append((*(rng.uniform(.38, .62, 2) if n == 1 else rng.uniform(.12, .88, 2)) * S, t + rng.normal(0, loose), L * rng.uniform(.96, 1.04)))
     elif kind == "pile":
         n = int(rng.integers(3, 14)); L = S * rng.uniform(.3, .65); c = rng.uniform(.35, .65, 2) * S; sp = rng.uniform(.12, .32) * S
         for _ in range(n): out.append((c[0] + rng.normal() * sp, c[1] + rng.normal() * sp, rng.uniform(0, 2 * np.pi), L))
@@ -335,7 +338,7 @@ def make_scene(A, rng, S=512):
     img = background(A, rng, S)
     ids = np.zeros((S, S), np.int16)
     objs = []
-    mode = rng.choice(["bills", "coins", "both", "none"], p=[.56, .33, .07, .04])
+    mode = rng.choice(["bills", "coins", "both", "none"], p=[.69, .2, .07, .04])
     if rng.random() < .3 or mode == "none": distractor(img, rng, S)
     c = S / 2
     tilt = np.eye(3, dtype=np.float32)
