@@ -421,7 +421,7 @@ def make_scene(A, rng, S=512):
         K = cv2.warpAffine(K, cv2.getRotationMatrix2D((k / 2 - .5, k / 2 - .5), rng.uniform(0, 180), 1), (k, k)); img = cv2.filter2D(img, -1, K / max(K.sum(), .1))
     img += rng.standard_normal((S, S, 1)).astype(np.float32) * rng.uniform(0, 9)
     img = np.clip(img, 0, 255).astype(np.uint8)
-    return img, label(ids, objs, S), kind if mode == "bills" else mode
+    return img, *label(ids, objs, S), kind if mode == "bills" else mode
 
 
 def label(ids, objs, S):
@@ -429,8 +429,11 @@ def label(ids, objs, S):
 
     The anchor is the most interior *visible* point, so bills stacked almost on top of
     each other still get well separated anchors. That is what makes a fan countable.
+
+    Also returns a map of where each bill is most open to view (row number + 1). On a large bill or
+    a long strip many places are equally interior, so training accepts any of them as the anchor.
     """
-    rows = []
+    rows = []; core = np.zeros((S, S), np.uint8)
     for i, (c, q) in enumerate(objs):
         full = abs(cv2.contourArea(q.astype(np.float32)))
         if c >= 6: full *= np.pi / 4
@@ -447,4 +450,5 @@ def label(ids, objs, S):
         side = min(np.linalg.norm(q[1] - q[0]), np.linalg.norm(q[2] - q[1]))
         ign = r < 2.5 or (f < .05 if c < 6 else f < .35) or r < side * .035
         rows.append([c, xx[k] + x0 - 1, yy[k] + y0 - 1, f, *q.reshape(-1), float(ign)])
-    return np.array(rows, np.float32).reshape(-1, 13)
+        if c < 6 and len(rows) < 256: yy, xx = np.where(dt > r * .72); core[yy + y0 - 1, xx + x0 - 1] = len(rows)
+    return np.array(rows, np.float32).reshape(-1, 13), core

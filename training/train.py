@@ -10,12 +10,13 @@ cv2.setNumThreads(1)
 SRC, S, ST = 512, 416, 8          # generated size, training crop, output stride
 G = S // ST
 
-def augment(im, lab, rng):
-    lab = lab.copy()
+def augment(im, lab, core, rng):
+    lab = np.concatenate([lab, np.arange(1, len(lab) + 1, dtype=np.float32)[:, None]], 1)      # last column: number in the core map
     a = rng.integers(4) * np.pi / 2 + (rng.normal(0, .1) if rng.random() < .4 else 0)
     k = np.exp(rng.uniform(np.log(.68), np.log(1.3)))
     c = SRC / 2 - .5; o = S / 2 - .5; ca, sa = np.cos(a) * k, np.sin(a) * k; j = abs(SRC * k - S) / 2 + 12; t = rng.uniform(-j, j, 2)
     M = np.float32([[ca, -sa, o - ca * c + sa * c + t[0]], [sa, ca, o - sa * c - ca * c + t[1]]])
+    core = cv2.warpAffine(core, M, (S, S), flags=cv2.INTER_NEAREST)[ST // 2::ST, ST // 2::ST]      # one value per output cell
     im = cv2.warpAffine(im, M, (S, S), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=tuple(int(v) for v in rng.integers(0, 255, 3)))
     if len(lab):
         f = lambda p: p @ M[:, :2].T + M[:, 2]
@@ -26,18 +27,27 @@ def augment(im, lab, rng):
             w, h = (half[1], half[0]) if abs(np.sin(a)) > .7 else half
             sg = np.float32([[-1, -1], [1, -1], [1, 1], [-1, 1]]); q[co] = ctr[:, None] + sg[None] * np.stack([w, h], 1)[:, None]
         lab[:, 4:12] = q.reshape(-1, 8)
-        lab = lab[(lab[:, 1] > 1) & (lab[:, 1] < S - 2) & (lab[:, 2] > 1) & (lab[:, 2] < S - 2)]
+        lab = lab[(lab[:, 1] > 1) & (lab[:, 1] < S - 2) & (lab[:, 2] > 1) & (lab[:, 2] < S - 2) | np.isin(lab[:, 13], core)]
     x = im.astype(np.float32) / 255
     if rng.random() < .8: x = np.clip(x, 0, 1) ** rng.uniform(.65, 1.5) * rng.uniform(.7, 1.25, 3).astype(np.float32) ** .6
     if rng.random() < .2: x = x + (x.mean(2, keepdims=True) - x) * rng.uniform(.2, 1)
     if rng.random() < .15: n = int(S * rng.uniform(.4, .8)); x = cv2.resize(cv2.resize(x, (n, n), interpolation=cv2.INTER_AREA), (S, S))
-    return (np.clip(x, 0, 1) * 255).astype(np.uint8), lab
+    return (np.clip(x, 0, 1) * 255).astype(np.uint8), lab, core
 
-def targets(lab):
+def targets(lab, core):
+    """any_: cells where a bill may be found, numbered by bill. The loss picks one of them per bill."""
+    any_ = np.zeros((G, G), np.int64)
     hm = np.zeros((G, G), np.float32); w = np.ones((G, G), np.float32); own = np.zeros((G, G), np.float32)
     cl = np.zeros((G, G), np.int64); q = np.zeros((8, G, G), np.float32); v = np.zeros((G, G), np.float32); sz = np.ones((G, G), np.float32); bill = np.zeros((G, G), np.float32)
     for r in lab:
+        cells = core == int(r[13]) if r[0] < 6 else np.zeros((G, G), bool); n = int(cells.sum())
         c = int(r[0]); Q = r[4:12].reshape(4, 2); side = min(np.linalg.norm(Q[1] - Q[0]), np.linalg.norm(Q[2] - Q[1]))
+        if n:
+            if r[12]: w[cells] = 0; continue
+            any_[cells] = int(r[13]); own[cells] = max(.15, min(1, 4 / n)); cl[cells] = c; v[cells] = r[3]; bill[cells] = 1; sz[cells] = max(np.linalg.norm(Q[1] - Q[0]), 8)
+            yy, xx = np.where(cells)
+            for k in range(4): q[2 * k, yy, xx] = (Q[k, 0] - xx * ST - 3.5) / 64; q[2 * k + 1, yy, xx] = (Q[k, 1] - yy * ST - 3.5) / 64
+            continue
         gx, gy = (r[1] - 3.5) / ST, (r[2] - 3.5) / ST; ix, iy = int(round(gx)), int(round(gy))
         if not (0 <= ix < G and 0 <= iy < G): continue
         sg = np.clip(side * (r[3] if c < 6 else 1) / 2 / ST / 3.2, .6, 1.6); R = int(np.ceil(sg * 3))
@@ -45,11 +55,11 @@ def targets(lab):
         yy, xx = np.mgrid[y0:y1, x0:x1]; g = np.exp(-((xx - ix) ** 2 + (yy - iy) ** 2) / (2 * sg * sg)).astype(np.float32)
         if r[12]: w[y0:y1, x0:x1] = np.minimum(w[y0:y1, x0:x1], 1 - (g > .1)); continue
         hm[y0:y1, x0:x1] = np.maximum(hm[y0:y1, x0:x1], g)
-        m = (g > .4) & (g > own[y0:y1, x0:x1]); s = (slice(y0, y1), slice(x0, x1))
+        s = (slice(y0, y1), slice(x0, x1)); m = (g > .4) & (g > own[s]) & (any_[s] == 0)
         own[s][m] = g[m]; cl[s][m] = c; v[s][m] = r[3]; bill[s][m] = c < 6; sz[s][m] = max(np.linalg.norm(Q[1] - Q[0]), 8)
         for k in range(4): q[(2 * k, *s)][m] = (Q[k, 0] - xx[m] * ST - 3.5) / 64; q[(2 * k + 1, *s)][m] = (Q[k, 1] - yy[m] * ST - 3.5) / 64
         w[iy, ix] = 1
-    return hm, w, own, cl, q, v, sz, bill
+    return hm, w, own, cl, q, v, sz, bill, any_
 
 def loader(data, bs, stop, seed, workers):
     out = queue.Queue(8); lock = threading.Lock(); st = dict(files=[], t=0, n=seed)
@@ -62,10 +72,10 @@ def loader(data, bs, stop, seed, workers):
             fs, n = pick(); rng = np.random.default_rng([7, n]); X, T = [], []
             while len(X) < bs:
                 f = fs[rng.integers(len(fs))]
-                try: im, l = cv2.imread(f + ".jpg"), np.load(f + ".npy")
+                try: im, l, c = cv2.imread(f + ".jpg"), np.load(f + ".npy"), cv2.imread(f + ".png", 0)
                 except Exception: continue
-                if im is None: continue
-                im, l = augment(im, l, rng); X.append(im[..., ::-1].transpose(2, 0, 1)); T.append(targets(l))
+                if im is None or c is None: continue
+                im, l, c = augment(im, l, c, rng); X.append(im[..., ::-1].transpose(2, 0, 1)); T.append(targets(l, c))
             b = [torch.from_numpy(np.stack(X))] + [torch.from_numpy(np.stack(t)) for t in zip(*T)]
             while not stop.is_set():
                 try: out.put(b, timeout=1); break
@@ -74,8 +84,14 @@ def loader(data, bs, stop, seed, workers):
     return out
 
 def loss_fn(o, b):
-    hm, w, own, cl, q, v, sz, bill = b
-    o = o.float(); s = o[:, 0]; p = torch.sigmoid(s).clamp(1e-5, 1 - 1e-5); pos = (hm > .999).float()
+    hm, w, own, cl, q, v, sz, bill, any_ = b
+    o = o.float(); s = o[:, 0]; p = torch.sigmoid(s).clamp(1e-5, 1 - 1e-5)
+    with torch.no_grad():          # each bill's anchor is wherever on its open part the network is already keenest
+        key = any_ + 256 * torch.arange(len(s), device=s.device)[:, None, None]
+        top = torch.full((256 * len(s),), -1e9, device=s.device).scatter_reduce(0, key.flatten(), s.flatten(), "amax")
+        pick = ((any_ > 0) & (s == top[key])).float()
+        w = torch.where((any_ > 0) | (F.max_pool2d(pick[:, None], 3, 1, 1)[:, 0] > 0), w.clamp(max=.3), w)
+        own = own + pick; pos = torch.maximum((hm > .999).float(), pick)
     n = pos.sum().clamp(min=1)
     lo = -(pos * (1 - p) ** 2 * torch.log(p) + (1 - pos) * w * (1 - hm) ** 4 * p ** 2 * torch.log(1 - p)).sum() / n
     N = own.sum().clamp(min=1)

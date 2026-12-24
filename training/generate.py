@@ -16,8 +16,9 @@ def one(a):
     out, i, seed = a
     cv2.setNumThreads(1)
     if os.path.exists(f"{out}/{i:06d}.npy"): return 0
-    im, lab, kind = make_scene(A, np.random.default_rng([seed, i]))
+    im, lab, core, kind = make_scene(A, np.random.default_rng([seed, i]))
     cv2.imwrite(f"{out}/{i:06d}.jpg", im, [cv2.IMWRITE_JPEG_QUALITY, int(np.random.default_rng(i).integers(60, 96))])
+    cv2.imwrite(f"{out}/{i:06d}.png", core)
     np.save(f"{out}/{i:06d}.npy", lab); return 1
 if __name__ == "__main__":
     raw, out, n = sys.argv[1], sys.argv[2], int(sys.argv[3]); seed = int(sys.argv[4]) if len(sys.argv) > 4 else 0
