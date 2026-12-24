@@ -1,7 +1,7 @@
 /* Two jobs: keep the app working with no connection, and add the isolation headers that
    let the engine use several CPU threads on hosts that cannot set headers themselves. */
-const CACHE = "cashvision-my0uwj9f";
-const FILES = ["./","icon-180.png","icon-192.png","icon-512.png","icon.svg","index.html","manifest.webmanifest","assets/detector.worker-D4l8QU9N.js","assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2","assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2","assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2","assets/index-CCKzqyTq.css","assets/index-F1WrK-2w.js","ort/ort-wasm-simd-threaded.asyncify.mjs","ort/ort-wasm-simd-threaded.asyncify.wasm"];
+const CACHE = "cashvision-my11dfe1";
+const FILES = ["./","icon-180.png","icon-192.png","icon-512.png","icon.svg","index.html","manifest.webmanifest","assets/detector.worker-D4l8QU9N.js","assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2","assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2","assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2","assets/index-BCJdMJuC.css","assets/index-CIKZ8a3u.js","ort/ort-wasm-simd-threaded.asyncify.mjs","ort/ort-wasm-simd-threaded.asyncify.wasm"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith("cashvision-") && n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 const isolate = r => {

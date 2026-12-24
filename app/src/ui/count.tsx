@@ -44,6 +44,8 @@ export function Count() {
     if (camera.value !== "on") await startCamera(video.current!);
     if ((camera.value as string) === "on") begin(video.current!);
   };
+  // turning the camera off keeps whatever has been counted so far
+  const cameraOff = () => { if (st === "scanning") !tap && tracker.tracks.length ? pause() : discard(); stopCamera(video.current); };
   const shoot = async () => { const v = video.current!; pause(); await capture(v, true).catch(() => { say("That scan failed. Try again."); discard(); }); };
   const done = () => {
     if (settings.value.mode === "live" && !unsure.value.length && !frozen.value) { finish(); const c = save(); say(`Saved ${money(c.cents)}`); stopCamera(video.current); }
@@ -69,6 +71,7 @@ export function Count() {
         {frozen.value && <img ref={still} src={frozen.value} alt="Scanned photo" />}
         <canvas ref={canvas} />
         {camera.value !== "on" && !frozen.value && <Welcome />}
+        {camera.value === "on" && !busy.value && <button class="float cam-off" aria-label="Turn off camera" onClick={cameraOff}><Icon n="cameraOff" s={22} />Turn off</button>}
         {camera.value === "on" && torchAvailable.value && <button class={`icon float torch ${torch.value ? "on" : ""}`} aria-pressed={torch.value} aria-label="Light" onClick={() => setTorch(!torch.value)}><Icon n="torch" /></button>}
         {hint.value && !preview && st === "scanning" && <p class="hint">{hint.value}</p>}
         {preview && st === "scanning" && <p class="hint">Preview: counting is not ready yet</p>}
@@ -117,6 +120,7 @@ function Welcome() {
     : c === "denied" ? ["The camera is blocked", "Allow camera access for this site in your browser settings, then tap Start counting."]
     : c === "missing" ? ["No camera found", "You can still count from a photo."]
     : stage.value === "paused" && c !== "failed" ? ["Paused", "Your count is kept. Tap Resume to carry on."]
+    : stage.value === "review" ? ["Camera is off", "Your count is kept. Save it or keep editing."]
     : c === "failed" ? ["The camera did not start", "Close other apps that use it, then try again."]
     : ["Fan it, spread it, pour it out", settings.value.mode === "tap" ? "Get everything in the picture, then scan once." : "Bills in your hand or coins on the floor. Keep moving until every one has a green outline."];
   return (
