@@ -69,7 +69,7 @@ the unclear ones.
 
 | Path | Job |
 |---|---|
-| `app/src/vision/detector.worker.ts` | Runs the network (WebGPU, else WebAssembly); photos are read at higher resolution than video |
+| `app/src/vision/detector.worker.ts` | Runs the network (WebGPU, else WebAssembly; always WebAssembly in Safari and on iPhone, where the WebGPU runtime leaks memory); photos are read at higher resolution than video |
 | `app/src/vision/decode.ts` | Network output to detections |
 | `app/src/vision/tracker.ts` | Identity, evidence, counting rules |
 | `app/src/vision/coinsize.ts` | Relative-size solver |

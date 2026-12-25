@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 
-const ORT = "node_modules/onnxruntime-web/dist", RUNTIME = /^ort-wasm-simd-threaded\.asyncify\.(mjs|wasm)$/;
+const ORT = "node_modules/onnxruntime-web/dist", RUNTIME = /^ort-wasm-simd-threaded(\.asyncify)?\.(mjs|wasm)$/;
 const HEADERS = { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
 
 /** Serve the inference runtime from our own origin, so nothing is fetched from a CDN. */

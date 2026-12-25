@@ -1,7 +1,9 @@
 /* Two jobs: keep the app working with no connection, and add the isolation headers that
    let the engine use several CPU threads on hosts that cannot set headers themselves. */
 const CACHE = "cashvision-__BUILD__";
-const FILES = /*__FILES__*/[];
+// each browser uses one of the two engines (see detector.worker.ts), so keep only that one
+const ua = navigator.userAgent, webkit = /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg\//.test(ua);
+const FILES = /*__FILES__*/[].filter(f => !f.startsWith("ort/") || f.includes("asyncify") !== webkit);
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith("cashvision-") && n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 const isolate = r => {
