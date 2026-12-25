@@ -1,8 +1,9 @@
 /// <reference lib="webworker" />
 /** Runs the network off the main thread so the interface never waits for it. */
-import * as ort from "onnxruntime-web/webgpu";
+import type * as Ort from "onnxruntime-web/wasm";
 import { CHANNELS, decode, type Detection } from "./decode";
 import { settleCoinSizes } from "./coinsize";
+import { webkit } from "../platform";
 
 export type ToWorker =
   | { type: "load"; model: string; base: string }
@@ -13,14 +14,18 @@ export type FromWorker =
   | { type: "result"; id: number; dets: Detection[]; ms: number };
 
 const post = (m: FromWorker) => (self as unknown as Worker).postMessage(m);
-let session: ort.InferenceSession | null = null;
+let ort: typeof Ort;
+let session: Ort.InferenceSession | null = null;
 let canvas: OffscreenCanvas | null = null;
 
 async function load(model: string, base: string) {
+  // The graphics runtime is compiled with Asyncify, which leaks memory in WebKit until iOS kills the page
+  // (bugs.webkit.org/show_bug.cgi?id=304810). There the plain processor runtime is used, half the download.
+  ort = webkit ? await import("onnxruntime-web/wasm") : await import("onnxruntime-web/webgpu") as unknown as typeof Ort;
   ort.env.wasm.wasmPaths = base + "ort/";
   ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
   const bytes = await fetch(base + model).then(r => { if (!r.ok) throw new Error(`Model download failed (${r.status})`); return r.arrayBuffer(); });
-  const gpu = "gpu" in navigator && (await (navigator as any).gpu.requestAdapter().catch(() => null));
+  const gpu = !webkit && "gpu" in navigator && (await (navigator as any).gpu.requestAdapter().catch(() => null));
   for (const ep of gpu ? ["webgpu", "wasm"] : ["wasm"]) {
     try {
       const s = await ort.InferenceSession.create(bytes.slice(0), { executionProviders: [ep], graphOptimizationLevel: "all" });
